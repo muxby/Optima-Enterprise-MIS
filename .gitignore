@@ -1,0 +1,7 @@
+target/
+config.properties
+optima-files/
+backups/
+.idea/
+.vscode/
+*.iml
