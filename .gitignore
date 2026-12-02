@@ -5,3 +5,8 @@ backups/
 .idea/
 .vscode/
 *.iml
+
+*.db
+*.db-wal
+*.db-shm
+backups/*.sql

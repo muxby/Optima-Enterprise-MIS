@@ -65,7 +65,7 @@ public class UserAccessView extends BaseView {
         Ui.row(form, "Username", username);
         Ui.row(form, "Department", department);
         Ui.row(form, "Role", role);
-        employeeId.setPromptText("For example EMP-2023-0007");
+        employeeId.setPromptText("Unlinked demo IDs: EMP-2024-0009 (Sara Khan), EMP-2024-0010 (Hamza Tariq)");
         fullName.setPromptText("Exactly as on the employee record");
         username.setPromptText("3-30 lower-case letters, digits, dots");
         permissions.setPrefHeight(150);

@@ -534,7 +534,9 @@ insert into employee (employee_id, full_name, cnic, date_of_birth, contact_numbe
     ('EMP-2021-0005', 'Hira Malik',      '61101-1000005-6', '1987-09-30', '0300-1000005', 'F-10, Islamabad', '0300-2000005', '2021-02-01', 'Permanent', 'CONFIRMED', 'BIO-0005', 'DEP-ADM', 'DSG-ADMMGR', 'EMP-2020-0001', 'BR-ISB'),
     ('EMP-2021-0006', 'Kamran Sheikh',   '61101-1000006-5', '1983-12-11', '0300-1000006', 'G-11, Islamabad', '0300-2000006', '2021-03-01', 'Permanent', 'CONFIRMED', 'BIO-0006', 'DEP-FIN', 'DSG-FINMGR', 'EMP-2020-0001', 'BR-ISB'),
     ('EMP-2023-0007', 'Zainab Hussain',  '35202-1000007-8', '1996-04-08', '0300-1000007', 'DHA, Lahore',     '0300-2000007', '2023-06-12', 'Permanent', 'CONFIRMED', 'BIO-0007', 'DEP-OPS', 'DSG-OPSOFF', 'EMP-2023-0008', 'BR-LHR'),
-    ('EMP-2023-0008', 'Omar Farooq',     '35202-1000008-7', '1990-01-25', '0300-1000008', 'Gulberg, Lahore', '0300-2000008', '2023-01-09', 'Permanent', 'CONFIRMED', 'BIO-0008', 'DEP-OPS', 'DSG-OPSLD',  'EMP-2020-0001', 'BR-LHR');
+    ('EMP-2023-0008', 'Omar Farooq',     '35202-1000008-7', '1990-01-25', '0300-1000008', 'Gulberg, Lahore', '0300-2000008', '2023-01-09', 'Permanent', 'CONFIRMED', 'BIO-0008', 'DEP-OPS', 'DSG-OPSLD',  'EMP-2020-0001', 'BR-LHR'),
+    ('EMP-2024-0009', 'Sara Khan',       '61101-1000009-9', '1995-08-17', '0300-1000009', 'F-11, Islamabad', '0300-2000009', '2024-04-15', 'Permanent', 'CONFIRMED', 'BIO-0009', 'DEP-ADM', 'DSG-ADMOFF', 'EMP-2021-0005', 'BR-ISB'),
+    ('EMP-2024-0010', 'Hamza Tariq',     '61101-1000010-1', '1997-02-10', '0300-1000010', 'G-10, Islamabad', '0300-2000010', '2024-07-01', 'Permanent', 'CONFIRMED', 'BIO-0010', 'DEP-IT',  'DSG-ITENG',  'EMP-2021-0004', 'BR-ISB');
 
 insert into employment_history (employee_id, effective_date, change_type, remarks, recorded_at, new_department_id, new_designation_id)
 select employee_id, joining_date, 'Onboarded', 'Seed record', joining_date || 'T00:00:00', department_id, designation_id from employee;

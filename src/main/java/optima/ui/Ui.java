@@ -201,14 +201,14 @@ final class Ui {
         source.setDisable(true);
         scene.setCursor(Cursor.WAIT);
         PauseTransition paint = new PauseTransition(javafx.util.Duration.millis(40));
-        paint.setOnFinished(e -> {
+        paint.setOnFinished(e -> javafx.application.Platform.runLater(() -> {
             try {
                 gesture.run();
             } finally {
                 source.setDisable(false);
                 scene.setCursor(Cursor.DEFAULT);
             }
-        });
+        }));
         paint.play();
     }
 
