@@ -30,7 +30,12 @@ public class BiometricDeviceAdapter implements IBiometricAdapter {
         if (biometricId == null || biometricId.isBlank() || employeeId == null) {
             return false;
         }
-        ENROLMENTS.put(biometricId, employeeId); // mapEnrolmentId(biometricId, employeeId) -> ack
+        return mapEnrolmentId(biometricId, employeeId);
+    }
+
+    /** UC04 SD operation: maps the biometric enrolment ID to the employee record. */
+    public boolean mapEnrolmentId(String biometricId, String employeeId) {
+        ENROLMENTS.put(biometricId, employeeId);
         return true;
     }
 

@@ -86,6 +86,12 @@ public class SupabaseBackupAdapter implements IDatabaseBackupService {
 
     @Override
     public BackupFile exportSchema(String fileName) {
+        return exportOptimaSchema(fileName);
+    }
+
+    /** UC03 SD operation: exports all Optima tables to a timestamped SQL file. */
+    public BackupFile exportOptimaSchema(String timestampedFile) {
+        String fileName = timestampedFile;
         File dir = new File(directory);
         dir.mkdirs();
         File file = new File(dir, fileName);

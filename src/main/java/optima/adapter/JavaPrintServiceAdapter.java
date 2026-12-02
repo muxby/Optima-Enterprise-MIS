@@ -80,6 +80,17 @@ public class JavaPrintServiceAdapter implements IPrintService {
                 (int) format.getImageableHeight() - 4);
     }
 
+
+    /** UC11 SD operation: sends a formatted petty cash voucher to the print service. */
+    public boolean sendVoucherToPrintService(PrintDocument voucherDetails) {
+        return print(voucherDetails);
+    }
+
+    /** UC14 SD operation: sends a rendered operational report to the print service. */
+    public boolean sendReportToPrintService(PrintDocument renderedReport) {
+        return print(renderedReport);
+    }
+
     @Override
     public File saveAsPdf(PrintDocument doc, String path) {
         try {

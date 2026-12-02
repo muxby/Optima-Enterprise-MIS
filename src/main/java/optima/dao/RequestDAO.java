@@ -63,7 +63,7 @@ public class RequestDAO extends WorkflowRepository<Request> {
 
     /** Request categories are the configured routing rules (settings named ROUTING.<category>). */
     public List<String> findCategories() {
-        return query("select substring(config_key from 9) from system_config where config_key like 'ROUTING.%' "
+        return query("select substr(config_key, 9) from system_config where config_key like 'ROUTING.%' "
                 + "and is_active order by 1", rs -> rs.getString(1));
     }
 

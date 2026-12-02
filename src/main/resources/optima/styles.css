@@ -243,3 +243,58 @@
     -fx-font-size: 13px;
     -fx-text-fill: #374151;
 }
+
+/* ---- enhanced login screen ---- */
+.login-shell {
+    -fx-background-color: #f3f4f6;
+}
+.login-card {
+    -fx-background-color: white;
+    -fx-background-radius: 10;
+    -fx-border-color: #e5e7eb;
+    -fx-border-radius: 10;
+    -fx-effect: dropshadow(gaussian, rgba(17, 24, 39, 0.08), 18, 0, 0, 4);
+}
+.login-field-label {
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #374151;
+}
+.login-input {
+    -fx-padding: 8 10 8 10;
+    -fx-background-radius: 6;
+    -fx-border-color: #d1d5db;
+    -fx-border-radius: 6;
+}
+.login-input:focused {
+    -fx-border-color: #2563eb;
+}
+.toggle-password {
+    -fx-background-color: #f9fafb;
+    -fx-border-color: #d1d5db;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 8 12 8 12;
+    -fx-text-fill: #374151;
+    -fx-cursor: hand;
+    -fx-min-width: 58;
+}
+.toggle-password:hover {
+    -fx-background-color: #f3f4f6;
+}
+.toggle-password:selected {
+    -fx-background-color: #eff6ff;
+    -fx-border-color: #93c5fd;
+    -fx-text-fill: #1d4ed8;
+}
+.login-submit {
+    -fx-padding: 9 14 9 14;
+    -fx-font-size: 13.5px;
+    -fx-background-radius: 6;
+    -fx-border-radius: 6;
+}
+.login-link {
+    -fx-font-size: 12px;
+    -fx-text-fill: #2563eb;
+    -fx-border-color: transparent;
+}

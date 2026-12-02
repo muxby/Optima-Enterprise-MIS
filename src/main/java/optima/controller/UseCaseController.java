@@ -1,5 +1,6 @@
 package optima.controller;
 
+import optima.dao.PersistenceHandler;
 import optima.model.Employee;
 import optima.model.UserAccount;
 import optima.service.AuditLogger;
@@ -17,6 +18,7 @@ public abstract class UseCaseController {
     protected AuditLogger audit;
     protected TransactionManager tx;
     protected INotificationService notifier;
+    protected PersistenceHandler persistence;
     private String lastMessage;
 
     protected UseCaseController(UserAccount currentUser) {
@@ -24,6 +26,7 @@ public abstract class UseCaseController {
         this.audit = AuditLogger.getInstance();
         this.tx = new TransactionManager();
         this.notifier = new InAppNotificationService();
+        this.persistence = new PersistenceHandler();
     }
 
     protected boolean checkPermission(String module, String action) {
