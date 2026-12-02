@@ -36,8 +36,11 @@ public class ReportDAO extends JdbcRepository<OperationalReport, String> {
         /** Optional department filter on the given column. */
         Sql dept(String column, ReportCriteria c) {
             if (!c.getDepartments().isEmpty()) {
-                text.append(" and ").append(column).append(" = any(?)");
-                params.add(c.getDepartments().stream().map(Department::getDepartmentId).toArray(String[]::new));
+                String placeholders = String.join(", ", java.util.Collections.nCopies(c.getDepartments().size(), "?"));
+                text.append(" and ").append(column).append(" in (").append(placeholders).append(")");
+                for (Department d : c.getDepartments()) {
+                    params.add(d.getDepartmentId());
+                }
             }
             return this;
         }
@@ -151,7 +154,7 @@ public class ReportDAO extends JdbcRepository<OperationalReport, String> {
                 break;
             case "ROOM_UTILISATION":
                 figures(data, new Sql().add("select count(*) as \"Room bookings\", "
-                        + "coalesce(round((sum(extract(epoch from (b.end_time - b.start_time))) / 3600.0)::numeric, 1), 0) "
+                        + "coalesce(round(sum((strftime('%s', b.end_time) - strftime('%s', b.start_time)) / 3600.0), 1), 0) "
                         + "as \"Booked hours\", count(distinct b.room_id) as \"Rooms used\", "
                         + "coalesce(round(avg(b.attendee_count), 1), 0) as \"Average attendees\" "
                         + "from room_booking b join employee e on e.employee_id = b.organiser_id "

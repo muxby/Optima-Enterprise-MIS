@@ -1,25 +1,49 @@
 -- =====================================================================
 -- Optima - Enterprise Administration & Management Information System
--- PostgreSQL schema + seed data for Supabase.
--- Run this whole script once in the Supabase SQL Editor.
+-- SQLite schema + seed data.
+-- Safe to re-run: drops and recreates every Optima table.
 -- It is safe to re-run: it drops and recreates every Optima table.
 -- =====================================================================
 
-drop table if exists
-    announcement_read, announcement_department, announcement,
-    operational_report, report_definition,
-    stock_movement, stock_item,
-    claim_verification, claim_status_history, reimbursement_claim,
-    petty_cash_transaction, petty_cash_fund,
-    request_status_history, request_attachment, request,
-    room_booking, room,
-    asset_history, asset_allocation, asset,
-    attendance_exception, attendance, employment_history,
-    notification, audit_log, backup_catalog,
-    config_history, system_config,
-    user_account, role_permission, permission, role,
-    employee, designation, department, branch, id_sequence
-    cascade;
+pragma foreign_keys = off;
+
+drop table if exists announcement_read;
+drop table if exists announcement_department;
+drop table if exists announcement;
+drop table if exists operational_report;
+drop table if exists report_definition;
+drop table if exists stock_movement;
+drop table if exists stock_item;
+drop table if exists claim_verification;
+drop table if exists claim_status_history;
+drop table if exists reimbursement_claim;
+drop table if exists petty_cash_transaction;
+drop table if exists petty_cash_fund;
+drop table if exists request_status_history;
+drop table if exists request_attachment;
+drop table if exists request;
+drop table if exists room_booking;
+drop table if exists room;
+drop table if exists asset_history;
+drop table if exists asset_allocation;
+drop table if exists asset;
+drop table if exists attendance_exception;
+drop table if exists attendance;
+drop table if exists employment_history;
+drop table if exists notification;
+drop table if exists audit_log;
+drop table if exists backup_catalog;
+drop table if exists config_history;
+drop table if exists system_config;
+drop table if exists user_account;
+drop table if exists role_permission;
+drop table if exists permission;
+drop table if exists role;
+drop table if exists employee;
+drop table if exists designation;
+drop table if exists department;
+drop table if exists branch;
+drop table if exists id_sequence;
 
 -- ---------------------------------------------------------------------
 -- Organisation
@@ -36,7 +60,7 @@ create table department (
     department_name text not null unique,
     department_code text not null unique,
     status          text not null default 'Active',
-    created_at      timestamp not null default now(),
+    created_at      timestamp not null default (datetime('now')),
     branch_id       text references branch
 );
 
@@ -66,12 +90,12 @@ create table employee (
     exit_clearance    text,
     department_id     text not null references department,
     designation_id    text references designation,
-    manager_id        text references employee deferrable initially immediate,
+    manager_id        text references employee deferrable initially deferred,
     branch_id         text references branch
 );
 
 create table employment_history (
-    history_id         bigint generated always as identity primary key,
+    history_id         integer primary key autoincrement,
     employee_id        text not null references employee on delete cascade,
     effective_date     date not null,
     change_type        text not null,
@@ -84,7 +108,7 @@ create table employment_history (
 );
 
 create table attendance (
-    attendance_id          bigint generated always as identity primary key,
+    attendance_id          integer primary key autoincrement,
     employee_id            text not null references employee on delete cascade,
     attendance_date        date not null,
     check_in               time,
@@ -97,7 +121,7 @@ create table attendance (
 );
 
 create table attendance_exception (
-    exception_id      bigint generated always as identity primary key,
+    exception_id      integer primary key autoincrement,
     attendance_id     bigint not null references attendance on delete cascade,
     employee_id       text not null references employee on delete cascade,
     exception_type    text not null,
@@ -115,7 +139,7 @@ create table role (
     role_name   text not null unique,
     description text,
     is_active   boolean not null default true,
-    created_at  timestamp not null default now()
+    created_at  timestamp not null default (datetime('now'))
 );
 
 create table permission (
@@ -147,7 +171,7 @@ create table user_account (
 );
 
 create table audit_log (
-    audit_id      bigint generated always as identity primary key,
+    audit_id      integer primary key autoincrement,
     actor         text,
     action        text not null,
     entity_type   text,
@@ -158,7 +182,7 @@ create table audit_log (
 );
 
 create table notification (
-    notification_id bigint generated always as identity primary key,
+    notification_id integer primary key autoincrement,
     recipient       text not null references user_account on delete cascade,
     message         text not null,
     reference       text,
@@ -175,12 +199,12 @@ create table system_config (
     config_value text,
     category     text not null,
     data_type    text not null default 'TEXT',
-    updated_at   timestamp not null default now(),
+    updated_at   timestamp not null default (datetime('now')),
     is_active    boolean not null default true
 );
 
 create table config_history (
-    history_id     bigint generated always as identity primary key,
+    history_id     integer primary key autoincrement,
     config_id      text not null references system_config on delete cascade,
     previous_value text,
     new_value      text,
@@ -232,7 +256,7 @@ create table asset_allocation (
 );
 
 create table asset_history (
-    history_id bigint generated always as identity primary key,
+    history_id integer primary key autoincrement,
     asset_tag  text not null references asset on delete cascade,
     event_type text not null,
     event_date timestamp not null,
@@ -352,7 +376,7 @@ create table request_attachment (
 create index request_attachment_owner_idx on request_attachment (owner_number);
 
 create table request_status_history (
-    history_id    bigint generated always as identity primary key,
+    history_id    integer primary key autoincrement,
     ticket_number text not null references request on delete cascade,
     old_status    text,
     new_status    text not null,
@@ -362,7 +386,7 @@ create table request_status_history (
 );
 
 create table claim_status_history (
-    history_id   bigint generated always as identity primary key,
+    history_id   integer primary key autoincrement,
     claim_number text not null references reimbursement_claim on delete cascade,
     old_status   text,
     new_status   text not null,
@@ -434,7 +458,7 @@ create table announcement_department (
 );
 
 create table announcement_read (
-    read_receipt_id bigint generated always as identity primary key,
+    read_receipt_id integer primary key autoincrement,
     announcement_id text not null references announcement on delete cascade,
     employee_id     text not null references employee on delete cascade,
     read_at         timestamp,
@@ -469,26 +493,7 @@ create table id_sequence (
     primary key (prefix, year)
 );
 
--- ---------------------------------------------------------------------
--- Security: the desktop client connects over JDBC as the database owner.
--- Row Level Security is switched on with no policies so that nothing is
--- readable through Supabase's public REST API (anon / authenticated keys).
--- ---------------------------------------------------------------------
-do $$
-declare t text;
-begin
-    for t in select tablename from pg_tables where schemaname = 'public' and tablename in (
-        'branch','department','designation','employee','employment_history','attendance','attendance_exception',
-        'role','permission','role_permission','user_account','audit_log','notification','system_config',
-        'config_history','backup_catalog','asset','asset_allocation','asset_history','room','room_booking',
-        'petty_cash_fund','petty_cash_transaction','request','reimbursement_claim','request_attachment',
-        'request_status_history','claim_status_history','claim_verification','stock_item','stock_movement',
-        'announcement','announcement_department','announcement_read','report_definition','operational_report',
-        'id_sequence')
-    loop
-        execute format('alter table public.%I enable row level security', t);
-    end loop;
-end $$;
+-- Security: SQLite runs locally; no server-side Row Level Security block is needed.
 
 -- =====================================================================
 -- Seed data
@@ -532,22 +537,36 @@ insert into employee (employee_id, full_name, cnic, date_of_birth, contact_numbe
     ('EMP-2023-0008', 'Omar Farooq',     '35202-1000008-7', '1990-01-25', '0300-1000008', 'Gulberg, Lahore', '0300-2000008', '2023-01-09', 'Permanent', 'CONFIRMED', 'BIO-0008', 'DEP-OPS', 'DSG-OPSLD',  'EMP-2020-0001', 'BR-LHR');
 
 insert into employment_history (employee_id, effective_date, change_type, remarks, recorded_at, new_department_id, new_designation_id)
-select employee_id, joining_date, 'Onboarded', 'Seed record', joining_date::timestamp, department_id, designation_id from employee;
+select employee_id, joining_date, 'Onboarded', 'Seed record', joining_date || 'T00:00:00', department_id, designation_id from employee;
 
 -- Attendance for the last 90 days of working days (feeds the Workforce & Attendance report;
 -- 90 days so that the "change vs previous period" of a 30-day report has a full previous period).
+with recursive dates(d, idx) as (
+    select date('now', '-90 days'), 1
+    union all
+    select date(d, '+1 day'), idx + 1 from dates where idx < 90
+)
 insert into attendance (employee_id, attendance_date, check_in, check_out, attendance_status, hours_worked, late_minutes, source_punch_reference)
-select e.employee_id, d::date,
-       case when h % 13 = 0 then null when h % 5 = 0 then time '09:35' else time '08:58' end,
-       case when h % 13 = 0 then null else time '18:05' end,
-       case when h % 13 = 0 then 'Absent' when h % 5 = 0 then 'Late' else 'Present' end,
-       case when h % 13 = 0 then 0 when h % 5 = 0 then 8.50 else 9.12 end,
-       case when h % 5 = 0 and h % 13 <> 0 then 20 else 0 end,
+select e.employee_id,
+       dt.d,
+       case when ((length(e.employee_id) * 31 + dt.idx * 17) % 13) = 0 then null
+            when ((length(e.employee_id) * 31 + dt.idx * 17) % 5) = 0 then '09:35:00'
+            else '08:58:00' end,
+       case when ((length(e.employee_id) * 31 + dt.idx * 17) % 13) = 0 then null
+            else '18:05:00' end,
+       case when ((length(e.employee_id) * 31 + dt.idx * 17) % 13) = 0 then 'Absent'
+            when ((length(e.employee_id) * 31 + dt.idx * 17) % 5) = 0 then 'Late'
+            else 'Present' end,
+       case when ((length(e.employee_id) * 31 + dt.idx * 17) % 13) = 0 then 0
+            when ((length(e.employee_id) * 31 + dt.idx * 17) % 5) = 0 then 8.50
+            else 9.12 end,
+       case when ((length(e.employee_id) * 31 + dt.idx * 17) % 5) = 0
+                 and ((length(e.employee_id) * 31 + dt.idx * 17) % 13) <> 0 then 20
+            else 0 end,
        'SEED'
 from employee e
-cross join generate_series(current_date - 90, current_date - 1, interval '1 day') d
-cross join lateral (select abs(hashtext(e.employee_id || d::text)) as h) x
-where extract(isodow from d) < 6;
+cross join dates dt
+where strftime('%w', dt.d) not in ('0', '6');
 
 insert into role (role_id, role_name, description) values
     ('ROLE-SYSADM', 'System Administrator', 'Manages accounts, settings and backups'),
@@ -558,7 +577,7 @@ insert into role (role_id, role_name, description) values
     ('ROLE-EXEC',   'Executive Management', 'Publishes announcements and reviews operational reports'),
     ('ROLE-EMP',    'Employee',             'Self-service portal user');
 
-create temporary table _rp (role_name text, module text, action text, scope text);
+create temp table _rp (role_name text, module text, action text, scope text);
 insert into _rp values
     ('System Administrator', 'USER_ACCESS',      'View',    'ALL'),
     ('System Administrator', 'USER_ACCESS',      'Create',  'ALL'),
@@ -599,11 +618,14 @@ insert into _rp values
     ('Executive Management', 'REPORTS',          'View',    'ALL'),
     ('Executive Management', 'REPORTS',          'Create',  'ALL');
 -- Every role can use the employee self-service modules.
+with
+    m(module) as (select 'ROOM_BOOKING' union all select 'REQUEST' union all select 'REIMBURSEMENT'),
+    a(action) as (select 'View' union all select 'Create')
 insert into _rp
 select r.role_name, m.module, a.action, 'OWN'
 from role r
-cross join (values ('ROOM_BOOKING'), ('REQUEST'), ('REIMBURSEMENT')) m(module)
-cross join (values ('View'), ('Create')) a(action);
+cross join m
+cross join a;
 
 insert into permission (permission_id, module_name, action_name, scope, description)
 select distinct 'PRM-' || module || '-' || upper(action) || '-' || replace(upper(scope), ' ', '_'),
@@ -660,7 +682,7 @@ insert into asset values
     ('AST-0008', 'Projector','Epson',  'EB-X51',          'SN-EP-X51-008',  '2022-02-11', 120000, '2024-02-11', 'Poor', 'RETIRED',   'Store');
 
 insert into asset_history (asset_tag, event_type, event_date, old_status, new_status, remarks)
-select asset_tag, 'Registered', purchase_date::timestamp, null, 'AVAILABLE', 'Seed record' from asset;
+select asset_tag, 'Registered', purchase_date || 'T00:00:00', null, 'AVAILABLE', 'Seed record' from asset;
 
 insert into stock_item values
     ('STK-0001', 'A4 Paper Ream',       'Stationery',  'Ream',   120, 30, true, 'DEP-ADM'),
@@ -677,3 +699,5 @@ insert into report_definition values
     ('RPT-04', 'Room Utilisation',               'ROOM_UTILISATION',          'Meeting room bookings and booked hours',           'room, room_booking',                         true),
     ('RPT-05', 'Petty Cash & Reimbursements',    'PETTY_CASH_REIMBURSEMENTS', 'Petty cash movements and reimbursement claims',    'petty_cash_transaction, reimbursement_claim', true),
     ('RPT-06', 'Consolidated Summary',           'CONSOLIDATED_SUMMARY',      'Headline figures from every operational report',   'all modules',                                true);
+
+pragma foreign_keys = on;

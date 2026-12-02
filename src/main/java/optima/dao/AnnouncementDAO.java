@@ -65,8 +65,13 @@ public class AnnouncementDAO extends JdbcRepository<Announcement, String> {
                 return query(select + " and e.department_id = ? order by e.full_name", mapper,
                         own == null ? null : own.getDepartmentId());
             case SELECTED_DEPARTMENTS:
-                String[] ids = ann.getTargetDepartments().stream().map(Department::getDepartmentId).toArray(String[]::new);
-                return query(select + " and e.department_id = any(?) order by e.full_name", mapper, (Object) ids);
+                List<Department> depts = ann.getTargetDepartments();
+                if (depts == null || depts.isEmpty()) {
+                    return List.of();
+                }
+                String placeholders = String.join(", ", java.util.Collections.nCopies(depts.size(), "?"));
+                Object[] ids = depts.stream().map(Department::getDepartmentId).toArray();
+                return query(select + " and e.department_id in (" + placeholders + ") order by e.full_name", mapper, ids);
             case BRANCH:
                 Branch branch = ann.getTargetBranch();
                 return query(select + " and e.branch_id = ? order by e.full_name", mapper,
@@ -104,7 +109,7 @@ public class AnnouncementDAO extends JdbcRepository<Announcement, String> {
             for (AnnouncementRead r : reads) {
                 ps.setString(1, r.getAnnouncementId());
                 ps.setString(2, r.getRecipient().getEmployeeId());
-                ps.setObject(3, r.getReadAt());
+                ps.setString(3, r.getReadAt() == null ? null : r.getReadAt().toString());
                 ps.addBatch();
             }
             ps.executeBatch();

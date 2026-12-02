@@ -15,10 +15,9 @@ import java.time.LocalDateTime;
 import optima.dao.DatabaseConnection;
 
 /**
- * GRASP Protected Variations: the Database System adapter for the Supabase (PostgreSQL) backend.
+ * GRASP Protected Variations: the Database System adapter for the SQLite backend.
  * It takes the place of the Oracle Data Pump adapter of the design - the controller only knows
- * IDatabaseBackupService. The export is a plain SQL script of the Optima tables written over JDBC,
- * so no pg_dump installation is needed on the client.
+ * IDatabaseBackupService. The export is a plain SQL script of the Optima tables written over JDBC.
  */
 public class SupabaseBackupAdapter implements IDatabaseBackupService {
     /** Parent tables first, so the script can be replayed without foreign-key errors. */
@@ -30,13 +29,6 @@ public class SupabaseBackupAdapter implements IDatabaseBackupService {
         "reimbursement_claim", "request_attachment", "request_status_history", "claim_status_history",
         "claim_verification", "stock_item", "stock_movement", "announcement", "announcement_department",
         "announcement_read", "report_definition", "operational_report", "id_sequence"
-    };
-    private static final String[][] IDENTITY_COLUMNS = {
-        {"employment_history", "history_id"}, {"attendance", "attendance_id"},
-        {"attendance_exception", "exception_id"}, {"audit_log", "audit_id"},
-        {"notification", "notification_id"}, {"config_history", "history_id"},
-        {"asset_history", "history_id"}, {"request_status_history", "history_id"},
-        {"claim_status_history", "history_id"}, {"announcement_read", "read_receipt_id"}
     };
 
     private final DatabaseConnection db = DatabaseConnection.getInstance();
@@ -66,22 +58,26 @@ public class SupabaseBackupAdapter implements IDatabaseBackupService {
         return availableBytes;
     }
 
-    /** Compares the free space of the backup folder with the size of the Optima tables. */
+    /** Compares the free space of the backup folder with the size of the SQLite database. */
     @Override
     public boolean hasSufficientSpace(String location) {
         File dir = new File(location == null || location.isBlank() ? directory : location);
         dir.mkdirs();
         availableBytes = dir.getUsableSpace();
-        StringBuilder in = new StringBuilder();
-        for (String t : TABLES) {
-            in.append(in.length() == 0 ? "" : ",").append('\'').append(t).append('\'');
-        }
-        String sql = "select coalesce(sum(pg_total_relation_size(c.oid)), 0) from pg_class c "
-                + "join pg_namespace n on n.oid = c.relnamespace "
-                + "where n.nspname = current_schema() and c.relkind = 'r' and c.relname in (" + in + ")";
-        try (Statement st = db.getConnection().createStatement(); ResultSet rs = st.executeQuery(sql)) {
-            rs.next();
-            requiredBytes = rs.getLong(1) * 2; // text SQL is larger than the stored rows
+        try (Statement st = db.getConnection().createStatement()) {
+            long pages = 0;
+            long pageSize = 4096;
+            try (ResultSet rs = st.executeQuery("pragma page_count")) {
+                if (rs.next()) {
+                    pages = rs.getLong(1);
+                }
+            }
+            try (ResultSet rs = st.executeQuery("pragma page_size")) {
+                if (rs.next()) {
+                    pageSize = rs.getLong(1);
+                }
+            }
+            requiredBytes = Math.max(pages * pageSize * 2, 64 * 1024L);
         } catch (Exception e) {
             throw new IllegalStateException("Could not read the database size: " + e.getMessage(), e);
         }
@@ -109,13 +105,9 @@ public class SupabaseBackupAdapter implements IDatabaseBackupService {
                         for (int i = 1; i <= md.getColumnCount(); i++) {
                             row.append(i == 1 ? "" : ", ").append(literal(rs, md, i));
                         }
-                        out.print("insert into " + table + " (" + cols + ") overriding system value values (" + row + ");\n");
+                        out.print("insert into " + table + " (" + cols + ") values (" + row + ");\n");
                     }
                 }
-            }
-            for (String[] id : IDENTITY_COLUMNS) {
-                out.print("select setval(pg_get_serial_sequence('" + id[0] + "', '" + id[1] + "'), "
-                        + "coalesce((select max(" + id[1] + ") from " + id[0] + "), 0) + 1, false);\n");
             }
             out.print(BackupFile.TRAILER + "\n");
         } catch (Exception e) {
@@ -141,9 +133,9 @@ public class SupabaseBackupAdapter implements IDatabaseBackupService {
                 return value;
             case Types.BOOLEAN:
             case Types.BIT:
-                return rs.getBoolean(i) ? "true" : "false";
+                return rs.getBoolean(i) ? "1" : "0";
             default:
-                return "'" + value.replace("'", "''").replace("\r", "").replace("\n", "' || chr(10) || '") + "'";
+                return "'" + value.replace("'", "''").replace("\r", "").replace("\n", "' || char(10) || '") + "'";
         }
     }
 
@@ -158,12 +150,15 @@ public class SupabaseBackupAdapter implements IDatabaseBackupService {
         Connection c = null;
         try {
             c = db.getConnection();
+            try (Statement st = c.createStatement()) {
+                st.execute("pragma foreign_keys = off");
+            }
             c.setAutoCommit(false);
             try (Statement st = c.createStatement();
                  BufferedReader in = Files.newBufferedReader(new File(file.getPath()).toPath(), StandardCharsets.UTF_8)) {
-                // employee.manager_id refers to another employee row, so it is checked at commit
-                st.execute("set constraints all deferred");
-                st.execute("truncate table " + String.join(", ", TABLES) + " cascade");
+                for (int i = TABLES.length - 1; i >= 0; i--) {
+                    st.execute("delete from " + TABLES[i]);
+                }
                 for (String line = in.readLine(); line != null; line = in.readLine()) {
                     if (!line.isBlank() && !line.startsWith("--")) {
                         st.execute(line);
@@ -186,6 +181,9 @@ public class SupabaseBackupAdapter implements IDatabaseBackupService {
             try {
                 if (c != null) {
                     c.setAutoCommit(true);
+                    try (Statement st = c.createStatement()) {
+                        st.execute("pragma foreign_keys = on");
+                    }
                 }
             } catch (Exception ignored) {
                 // nothing more to restore

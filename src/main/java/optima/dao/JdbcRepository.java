@@ -1,5 +1,6 @@
 package optima.dao;
 
+import java.math.BigDecimal;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
@@ -17,8 +18,8 @@ import optima.model.UserAccount;
 import optima.service.TransactionManager;
 
 /**
- * GRASP Pure Fabrication: hides JDBC / PostgreSQL from the rest of the system. Subclasses map
- * rows to objects (mapRow) and are the Information Experts for their own queries.
+ * GRASP Pure Fabrication: hides JDBC / SQLite from the rest of the system. Subclasses map rows
+ * to objects (mapRow) and are the Information Experts for their own queries.
  */
 public abstract class JdbcRepository<T, ID> implements Repository<T, ID> {
     protected final DatabaseConnection db = DatabaseConnection.getInstance();
@@ -135,8 +136,12 @@ public abstract class JdbcRepository<T, ID> implements Repository<T, ID> {
                 ps.setNull(i + 1, Types.NULL);
             } else if (p instanceof Enum<?> e) {
                 ps.setString(i + 1, e.name());
-            } else if (p instanceof String[] array) {
-                ps.setArray(i + 1, ps.getConnection().createArrayOf("text", array));
+            } else if (p instanceof LocalDate || p instanceof LocalTime || p instanceof LocalDateTime) {
+                ps.setString(i + 1, p.toString());
+            } else if (p instanceof Boolean b) {
+                ps.setInt(i + 1, b ? 1 : 0);
+            } else if (p instanceof BigDecimal bd) {
+                ps.setBigDecimal(i + 1, bd);
             } else {
                 ps.setObject(i + 1, p);
             }
@@ -146,15 +151,25 @@ public abstract class JdbcRepository<T, ID> implements Repository<T, ID> {
     // ------------------------------------------------------------------ mapping helpers
 
     protected static LocalDate date(ResultSet rs, String column) throws SQLException {
-        return rs.getObject(column, LocalDate.class);
+        String s = rs.getString(column);
+        if (s == null || s.isBlank()) {
+            return null;
+        }
+        String trimmed = s.trim();
+        return LocalDate.parse(trimmed.length() > 10 ? trimmed.substring(0, 10) : trimmed);
     }
 
     protected static LocalTime time(ResultSet rs, String column) throws SQLException {
-        return rs.getObject(column, LocalTime.class);
+        String s = rs.getString(column);
+        return (s == null || s.isBlank()) ? null : LocalTime.parse(s.trim());
     }
 
     protected static LocalDateTime dateTime(ResultSet rs, String column) throws SQLException {
-        return rs.getObject(column, LocalDateTime.class);
+        String s = rs.getString(column);
+        if (s == null || s.isBlank()) {
+            return null;
+        }
+        return LocalDateTime.parse(s.trim().replace(' ', 'T'));
     }
 
     protected static <E extends Enum<E>> E enumOf(Class<E> type, String value) {

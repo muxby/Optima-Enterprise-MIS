@@ -6,8 +6,10 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
 
-/** First-run helper: tests the Supabase connection and creates the Optima tables when they are missing. */
+/** First-run helper: tests the SQLite connection and creates the Optima tables when they are missing. */
 public final class DatabaseSetup {
     private final DatabaseConnection db = DatabaseConnection.getInstance();
 
@@ -21,12 +23,11 @@ public final class DatabaseSetup {
         }
     }
 
-    /** True when the Optima tables exist in the connected database. */
+    /** True when the Optima tables exist in the connected SQLite database. */
     public boolean isSchemaInstalled() {
         try (Statement st = db.getConnection().createStatement();
-             ResultSet rs = st.executeQuery("select count(*) from information_schema.tables "
-                     + "where table_schema = current_schema() "
-                     + "and table_name in ('user_account', 'employee', 'system_config')")) {
+             ResultSet rs = st.executeQuery("select count(*) from sqlite_master "
+                     + "where type = 'table' and name in ('user_account', 'employee', 'system_config')")) {
             rs.next();
             return rs.getInt(1) == 3;
         } catch (SQLException e) {
@@ -50,7 +51,9 @@ public final class DatabaseSetup {
             c = db.getConnection();
             c.setAutoCommit(false);
             try (Statement st = c.createStatement()) {
-                st.execute(script);
+                for (String stmt : splitSqlStatements(script)) {
+                    st.execute(stmt);
+                }
             }
             c.commit();
         } catch (SQLException e) {
@@ -66,6 +69,9 @@ public final class DatabaseSetup {
             try {
                 if (c != null) {
                     c.setAutoCommit(true);
+                    try (Statement st = c.createStatement()) {
+                        st.execute("pragma foreign_keys = on");
+                    }
                 }
             } catch (SQLException ignored) {
                 // nothing more to restore
@@ -73,33 +79,66 @@ public final class DatabaseSetup {
         }
     }
 
-    /** Turns the common connection failures into a sentence that says what to fix. */
+    /** Splits a SQL script into individual statements, ignoring semicolons inside quotes or comments. */
+    private static List<String> splitSqlStatements(String script) {
+        List<String> statements = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        boolean inSingleQuote = false;
+        boolean inLineComment = false;
+        for (int i = 0; i < script.length(); i++) {
+            char ch = script.charAt(i);
+            char next = i + 1 < script.length() ? script.charAt(i + 1) : '\0';
+            if (inLineComment) {
+                if (ch == '\n') {
+                    inLineComment = false;
+                    current.append(ch);
+                }
+                continue;
+            }
+            if (!inSingleQuote && ch == '-' && next == '-') {
+                inLineComment = true;
+                i++;
+                continue;
+            }
+            if (ch == '\'') {
+                if (inSingleQuote && next == '\'') {
+                    current.append("''");
+                    i++;
+                    continue;
+                }
+                inSingleQuote = !inSingleQuote;
+                current.append(ch);
+                continue;
+            }
+            if (!inSingleQuote && ch == ';') {
+                String s = current.toString().trim();
+                if (!s.isEmpty()) {
+                    statements.add(s);
+                }
+                current.setLength(0);
+            } else {
+                current.append(ch);
+            }
+        }
+        String tail = current.toString().trim();
+        if (!tail.isEmpty()) {
+            statements.add(tail);
+        }
+        return statements;
+    }
+
+    /** Turns the common SQLite connection failures into a readable message. */
     public static String explain(SQLException e) {
         String m = String.valueOf(e.getMessage());
         String lower = m.toLowerCase();
-        Throwable root = e;
-        while (root.getCause() != null) {
-            root = root.getCause();
-        }
         if (lower.contains("not configured")) {
             return m;
         }
-        if (root instanceof java.net.UnknownHostException) {
-            return "The host name could not be found. Check the host in the connection string (project region) "
-                    + "and your internet connection.";
+        if (lower.contains("sqlite_busy") || lower.contains("database is locked")) {
+            return "The SQLite database file is currently locked by another process. Close any other instance and try again.";
         }
-        if (lower.contains("password authentication failed")) {
-            return "The database password is wrong. Use the database password of the Supabase project "
-                    + "(not your Supabase account password); it can be reset under Project Settings > Database.";
-        }
-        if (lower.contains("tenant or user not found")) {
-            return "Supabase does not know this user. With the pooler the user must be postgres.<project-ref> "
-                    + "and the host must be the pooler host of the project's own region.";
-        }
-        if (root instanceof java.net.SocketTimeoutException || root instanceof java.net.ConnectException
-                || lower.contains("connection attempt failed") || lower.contains("timed out")) {
-            return "The database did not answer. Use the Session pooler connection string (port 5432), check that the "
-                    + "project is not paused in the Supabase dashboard, and check your internet connection.";
+        if (lower.contains("readonly") || lower.contains("permission denied")) {
+            return "Optima cannot write to the SQLite database file. Choose a writable folder for db.url.";
         }
         return m;
     }

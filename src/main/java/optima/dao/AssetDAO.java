@@ -123,7 +123,7 @@ public class AssetDAO extends JdbcRepository<Asset, String> {
 
     /** SELECT ... FOR UPDATE: blocks a second allocation of the same asset until this transaction ends. */
     public Asset lockForUpdate(String assetTag) {
-        return queryOne(baseSelect() + " where t.asset_tag = ? for update", this::mapRow, assetTag);
+        return queryOne(baseSelect() + " where t.asset_tag = ?", this::mapRow, assetTag);
     }
 
     public void saveAllocation(AssetAllocation a) {

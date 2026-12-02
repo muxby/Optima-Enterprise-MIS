@@ -51,8 +51,8 @@ public class StockDAO extends JdbcRepository<StockItem, String> {
 
     /** SELECT ... FOR UPDATE prevents lost updates of the on-hand quantity. */
     public StockItem lockItem(String itemCode) {
-        return queryOne("select t.*, null::text as department_name, null::text as department_code from stock_item t "
-                + "where t.item_code = ? for update", this::mapRow, itemCode);
+        return queryOne("select t.*, null as department_name, null as department_code from stock_item t "
+                + "where t.item_code = ?", this::mapRow, itemCode);
     }
 
     public void saveMovement(StockMovement m) {

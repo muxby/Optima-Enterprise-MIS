@@ -6,16 +6,17 @@ import java.io.InputStream;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.Properties;
 
 /**
- * Singleton holding the one JDBC connection of the desktop client to the Supabase PostgreSQL
- * database. Settings come from config.properties in the working directory (db.url, db.user,
- * db.password); the environment variables OPTIMA_DB_URL / OPTIMA_DB_USER / OPTIMA_DB_PASSWORD
- * override the file.
+ * Singleton holding the one JDBC connection of the desktop client to the local SQLite database.
+ * Settings come from config.properties in the working directory (db.url); the environment
+ * variable OPTIMA_DB_URL overrides the file. Defaults to jdbc:sqlite:optima.db when unset.
  */
 public final class DatabaseConnection {
     private static final long VALIDATE_AFTER_IDLE_MS = 60_000;
+    private static final String DEFAULT_URL = "jdbc:sqlite:optima.db";
     private static DatabaseConnection instance;
 
     private final Properties props = new Properties();
@@ -46,26 +47,16 @@ public final class DatabaseConnection {
         return (value == null || value.isBlank() ? props.getProperty(key, "") : value).trim();
     }
 
-    /** Accepts a JDBC URL or the "postgresql://user:password@host:port/db" URI shown by Supabase. */
+    /** Normalises a file path or SQLite URI into a jdbc:sqlite: URL. */
     private void normaliseUrl() {
-        if (url.startsWith("postgresql://") || url.startsWith("postgres://")) {
-            String rest = url.substring(url.indexOf("//") + 2);
-            int at = rest.lastIndexOf('@');
-            if (at > 0) {
-                String credentials = rest.substring(0, at);
-                rest = rest.substring(at + 1);
-                int colon = credentials.indexOf(':');
-                if (user.isEmpty()) {
-                    user = colon < 0 ? credentials : credentials.substring(0, colon);
-                }
-                if (password.isEmpty() && colon >= 0) {
-                    password = credentials.substring(colon + 1);
-                }
-            }
-            url = "jdbc:postgresql://" + rest;
+        if (url.isEmpty()) {
+            url = DEFAULT_URL;
+            return;
         }
-        if (url.startsWith("jdbc:postgresql:") && !url.contains("sslmode=")) {
-            url += (url.contains("?") ? "&" : "?") + "sslmode=require";
+        if (url.startsWith("sqlite://")) {
+            url = "jdbc:sqlite:" + url.substring("sqlite://".length());
+        } else if (!url.startsWith("jdbc:sqlite:")) {
+            url = "jdbc:sqlite:" + url;
         }
     }
 
@@ -77,8 +68,7 @@ public final class DatabaseConnection {
     }
 
     public boolean isConfigured() {
-        return url.startsWith("jdbc:postgresql:") && !url.contains("YOUR-") && !user.isEmpty()
-                && !password.isEmpty() && !password.contains("YOUR-");
+        return url.startsWith("jdbc:sqlite:") && !url.contains("YOUR-");
     }
 
     public synchronized Connection getConnection() throws SQLException {
@@ -87,25 +77,35 @@ public final class DatabaseConnection {
                 || (now - lastUsed > VALIDATE_AFTER_IDLE_MS && connection.getAutoCommit() && !connection.isValid(5));
         if (stale) {
             if (!isConfigured()) {
-                throw new SQLException("The database is not configured. Put your Supabase connection details "
-                        + "(db.url, db.user, db.password) in config.properties next to the application.");
+                throw new SQLException("The database is not configured. Put your SQLite database path "
+                        + "(db.url=jdbc:sqlite:optima.db) in config.properties next to the application.");
             }
             closeQuietly();
-            DriverManager.setLoginTimeout(20);
-            Properties login = new Properties();
-            login.setProperty("user", user);
-            login.setProperty("password", password);
-            login.setProperty("ApplicationName", "Optima");
-            connection = DriverManager.getConnection(url, login);
+            String pathPart = url.substring("jdbc:sqlite:".length());
+            int q = pathPart.indexOf('?');
+            if (q >= 0) {
+                pathPart = pathPart.substring(0, q);
+            }
+            if (!pathPart.isEmpty() && !":memory:".equals(pathPart)) {
+                File parent = new File(pathPart).getAbsoluteFile().getParentFile();
+                if (parent != null) {
+                    parent.mkdirs();
+                }
+            }
+            connection = DriverManager.getConnection(url);
+            try (Statement st = connection.createStatement()) {
+                st.execute("pragma foreign_keys = on");
+                st.execute("pragma busy_timeout = 5000");
+            }
         }
         lastUsed = now;
         return connection;
     }
 
     /** Replaces the connection settings (used by the connection set-up screen) and drops the open connection. */
-    public synchronized void configure(String urlOrUri, String user, String password) {
+    public synchronized void configure(String urlOrPath, String user, String password) {
         closeQuietly();
-        this.url = urlOrUri == null ? "" : urlOrUri.trim();
+        this.url = urlOrPath == null ? "" : urlOrPath.trim();
         this.user = user == null ? "" : user.trim();
         this.password = password == null ? "" : password;
         normaliseUrl();
@@ -121,7 +121,7 @@ public final class DatabaseConnection {
         out.setProperty("files.dir", props.getProperty("files.dir", "optima-files"));
         out.setProperty("backup.dir", props.getProperty("backup.dir", "backups"));
         try (java.io.Writer w = java.nio.file.Files.newBufferedWriter(new File("config.properties").toPath())) {
-            out.store(w, "Optima - Supabase connection (written by the connection set-up screen)");
+            out.store(w, "Optima - SQLite connection (written by the connection set-up screen)");
         }
     }
 

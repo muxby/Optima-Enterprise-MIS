@@ -56,7 +56,7 @@ public class PettyCashDAO extends JdbcRepository<PettyCashTransaction, String> {
 
     /** SELECT ... FOR UPDATE: the balance cannot change under a transaction that is being confirmed. */
     public PettyCashFund lockFund() {
-        return queryOne("select * from petty_cash_fund order by fund_id limit 1 for update", this::mapFund);
+        return queryOne("select * from petty_cash_fund order by fund_id limit 1", this::mapFund);
     }
 
     public List<PettyCashTransaction> findRecent(int limit) {

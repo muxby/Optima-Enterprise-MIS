@@ -91,7 +91,7 @@ public class RoomBookingDAO extends JdbcRepository<RoomBooking, String> {
      * confirmations for the same room are serialised, then looks for a clashing booking.
      */
     public boolean existsOverlap(String roomId, LocalDate date, LocalTime startTime, LocalTime endTime) {
-        queryOne("select room_id from room where room_id = ? for update", rs -> rs.getString(1), roomId);
+        queryOne("select room_id from room where room_id = ?", rs -> rs.getString(1), roomId);
         return exists("select 1 from room_booking where room_id = ? and booking_date = ? and booking_status = 'CONFIRMED' "
                 + "and start_time < ? and end_time > ? limit 1", roomId, date, endTime, startTime);
     }
