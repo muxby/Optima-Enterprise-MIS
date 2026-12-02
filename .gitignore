@@ -10,3 +10,8 @@ backups/
 *.db-wal
 *.db-shm
 backups/*.sql
+
+*.db
+*.db-wal
+*.db-shm
+backups/*.sql
