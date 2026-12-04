@@ -6,8 +6,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import optima.dao.DepartmentDAO;
-import optima.dao.RequestDAO;
 import optima.model.Department;
 import optima.model.Employee;
 import optima.model.Request;
@@ -28,8 +26,6 @@ import optima.service.ValidationResult;
 public class RequestController extends UseCaseController {
     private static final List<String> ATTACHMENT_TYPES = List.of("pdf", "png", "jpg", "jpeg", "docx", "xlsx", "txt");
 
-    private final RequestDAO requestDAO = new RequestDAO();
-    private final DepartmentDAO deptDAO = new DepartmentDAO();
     private final ConfigurationManager cfg = ConfigurationManager.getInstance();
     private final SequenceGenerator seq = new SequenceGenerator();
     private Request current;
@@ -47,7 +43,7 @@ public class RequestController extends UseCaseController {
         entry.clear();
         FormData form = new FormData();
         form.put("types", List.of("Complaint", "Service Request"));
-        form.put("categories", requestDAO.findCategories());
+        form.put("categories", persistence.findRequestCategories());
         form.put("priorities", List.of(Priority.LOW, Priority.MEDIUM, Priority.HIGH));
         return form;
     }
@@ -72,7 +68,7 @@ public class RequestController extends UseCaseController {
 
         validation = new ValidationResult();
         String departmentTag = blank(category) ? null : cfg.getValue("ROUTING." + category);
-        Department department = departmentTag == null ? null : deptDAO.findByName(departmentTag);
+        Department department = departmentTag == null ? null : persistence.findDepartmentByName(departmentTag);
         validateMandatoryFields();
         if (!blank(category) && department == null) {
             validation.addError("category", "This category is not routed to a department. Ask the administrator to configure it.");
@@ -158,7 +154,7 @@ public class RequestController extends UseCaseController {
             att.setStorageReference(FileStore.store(file, att.getAttachmentId()));
         }
         RequestStatusHistory hist = (RequestStatusHistory) req.changeStatus(RequestStatus.PENDING, currentUser, "Submitted");
-        requestDAO.saveWithHistory(req, hist);
+        persistence.saveRequest(req, hist);
 
         String message = "New " + priority + " " + req.getRequestType().toLowerCase() + " " + ticketNumber + ": " + req.getSubject();
         notifier.notifyRole("Admin Manager", message, ticketNumber);
@@ -176,12 +172,12 @@ public class RequestController extends UseCaseController {
 
     public List<Request> openMyRequests() {
         requirePermission(Modules.REQUEST, Modules.VIEW);
-        return requestDAO.findByEmployee(requireEmployee().getEmployeeId());
+        return persistence.findRequestsByEmployee(requireEmployee().getEmployeeId());
     }
 
     public List<StatusHistoryEntry> selectRequest(String ticketNumber) {
         requirePermission(Modules.REQUEST, Modules.VIEW);
-        current = requestDAO.findOwnByTicket(ticketNumber, requireEmployee().getEmployeeId());
+        current = persistence.findOwnRequest(ticketNumber, requireEmployee().getEmployeeId());
         if (current == null) {
             reportNotFound();
             return List.of();
@@ -212,7 +208,7 @@ public class RequestController extends UseCaseController {
         } catch (RuntimeException e) {
             return OperationResult.fail(e.getMessage());
         }
-        requestDAO.update(current);
+        persistence.updateRequest(current);
         return OperationResult.ok(current.getNumber(), Map.of("rating", rating1to5));
     }
 }

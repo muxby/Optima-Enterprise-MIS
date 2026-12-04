@@ -7,8 +7,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import optima.dao.AnnouncementDAO;
-import optima.dao.DepartmentDAO;
 import optima.model.Announcement;
 import optima.model.AnnouncementRead;
 import optima.model.Department;
@@ -22,7 +20,6 @@ import optima.service.ValidationResult;
 
 /** GRASP Controller + Creator for UC-13 Publish Announcement. */
 public class AnnouncementController extends UseCaseController {
-    private final AnnouncementDAO announcementDAO = new AnnouncementDAO();
     private Announcement current;
     private int recipientCount;
     private boolean validated;
@@ -33,7 +30,7 @@ public class AnnouncementController extends UseCaseController {
 
     public List<Announcement> listAnnouncements() {
         requirePermission(Modules.ANNOUNCEMENT, Modules.VIEW);
-        return announcementDAO.findAll();
+        return persistence.findAllAnnouncements();
     }
 
     public FormData openAnnouncementsAndChooseNewAnnouncement() {
@@ -53,7 +50,7 @@ public class AnnouncementController extends UseCaseController {
             }
         }
         form.put("audiences", audiences);
-        form.put("departments", new DepartmentDAO().findAllActive());
+        form.put("departments", persistence.findActiveDepartments());
         form.put("priorities", List.of(Priority.NORMAL, Priority.IMPORTANT));
         return form;
     }
@@ -96,7 +93,7 @@ public class AnnouncementController extends UseCaseController {
             if (current.getAudienceType() == AudienceType.BRANCH && current.getTargetBranch() == null) {
                 result.addError("audience", "Your employee record has no branch, so a branch audience cannot be used.");
             } else {
-                recipientCount = announcementDAO.countRecipients(current.getAudienceType(), current);
+                recipientCount = persistence.countRecipients(current.getAudienceType(), current);
                 if (recipientCount == 0) {
                     result.addError("audience", "The selected audience has no active employees.");
                 }
@@ -124,10 +121,10 @@ public class AnnouncementController extends UseCaseController {
         tx.begin();
         try {
             ann.publish();
-            announcementDAO.save(ann);
-            List<Employee> recipients = announcementDAO.findRecipients(ann.getAudienceType(), ann);
+            persistence.saveAnnouncement(ann);
+            List<Employee> recipients = persistence.findRecipients(ann.getAudienceType(), ann);
             reads = ann.initReadTracking(recipients);
-            announcementDAO.saveReadTracking(reads);
+            persistence.saveReadTracking(reads);
             tx.commit();
         } catch (RuntimeException e) {
             tx.rollback();

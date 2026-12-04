@@ -7,7 +7,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import optima.dao.ClaimDAO;
 import optima.model.ClaimStatusHistory;
 import optima.model.Employee;
 import optima.model.ReimbursementClaim;
@@ -23,7 +22,6 @@ import optima.service.ValidationResult;
 
 /** GRASP Controller for UC-09 Request Reimbursement (the claimant's side). */
 public class ReimbursementController extends UseCaseController {
-    private final ClaimDAO claimDAO = new ClaimDAO();
     private final ConfigurationManager cfg = ConfigurationManager.getInstance();
     private final SequenceGenerator seq = new SequenceGenerator();
     private ReimbursementClaim current;
@@ -58,7 +56,7 @@ public class ReimbursementController extends UseCaseController {
             claim.attachReceipt(receipt);
         }
         ValidationResult result = claim.validate(limit, window <= 0 ? 30 : window);
-        if (result.isValid() && claimDAO.existsDuplicate(me.getEmployeeId(), date, amount, receipt.getName())) {
+        if (result.isValid() && persistence.existsDuplicateClaim(me.getEmployeeId(), date, amount, receipt.getName())) {
             result.addError("claim", "A claim for the same date, amount and receipt has already been submitted.");
         }
         if (result.isValid()) {
@@ -82,7 +80,7 @@ public class ReimbursementController extends UseCaseController {
         RequestAttachment receipt = claim.getReceipt();
         receipt.setStorageReference(FileStore.store(receiptFile, receipt.getAttachmentId()));
         ClaimStatusHistory hist = (ClaimStatusHistory) claim.changeStatus(RequestStatus.PENDING, currentUser, "Submitted");
-        claimDAO.saveWithHistory(claim, hist);
+        persistence.saveClaim(claim, hist);
         notifier.notifyRole("Admin Manager", "New reimbursement claim " + claimNumber + " from "
                 + claim.getRequester().getFullName() + " awaits verification.", claimNumber);
         validated = false;
@@ -94,12 +92,12 @@ public class ReimbursementController extends UseCaseController {
 
     public List<ReimbursementClaim> openMyClaims() {
         requirePermission(Modules.REIMBURSEMENT, Modules.VIEW);
-        return claimDAO.findByEmployee(requireEmployee().getEmployeeId());
+        return persistence.findClaimsByEmployee(requireEmployee().getEmployeeId());
     }
 
     public ReimbursementClaim openMyRequestsAndSelectClaim(String claimNumber) {
         requirePermission(Modules.REIMBURSEMENT, Modules.VIEW);
-        ReimbursementClaim claim = claimDAO.findOwnByClaimNumber(claimNumber, requireEmployee().getEmployeeId());
+        ReimbursementClaim claim = persistence.findOwnClaim(claimNumber, requireEmployee().getEmployeeId());
         if (claim == null) {
             reportNotFound(); // ext. 7c: not this employee's claim
         }

@@ -9,14 +9,12 @@ import java.util.Map;
 import optima.adapter.BackupFile;
 import optima.adapter.IDatabaseBackupService;
 import optima.adapter.SupabaseBackupAdapter;
-import optima.dao.BackupCatalogDAO;
 import optima.model.BackupCatalog;
 import optima.model.UserAccount;
 import optima.service.OperationResult;
 
 /** GRASP Controller for UC-03 Maintain Data Backup. */
 public class BackupController extends UseCaseController {
-    private final BackupCatalogDAO catalogDAO = new BackupCatalogDAO();
     private final IDatabaseBackupService backupSvc;
     private final String location;
     private BackupCatalog lastSuccessful;
@@ -30,8 +28,8 @@ public class BackupController extends UseCaseController {
 
     public List<BackupCatalog> openBackupRestore() {
         requirePermission(Modules.BACKUP, Modules.VIEW);
-        List<BackupCatalog> entries = catalogDAO.findAllOrderByDate();
-        lastSuccessful = catalogDAO.findLastSuccessful();
+        List<BackupCatalog> entries = persistence.findBackupCatalog();
+        lastSuccessful = persistence.findLastSuccessfulBackup();
         return entries;
     }
 
@@ -60,7 +58,7 @@ public class BackupController extends UseCaseController {
             failed.setDescription(description);
             failed.setLocation(location);
             failed.markFailed();
-            catalogDAO.save(failed);
+            persistence.saveBackupCatalog(failed);
             audit.record(currentUser, "BACKUP_FAILED", "BackupCatalog", fileName, e.getMessage());
             return OperationResult.fail(e.getMessage());
         }
@@ -71,7 +69,7 @@ public class BackupController extends UseCaseController {
         } else {
             entry.markCorrupt();
         }
-        catalogDAO.save(entry);
+        persistence.saveBackupCatalog(entry);
         audit.record(currentUser, "BACKUP", "BackupCatalog", fileName);
         Map<String, Object> data = new HashMap<>();
         data.put("fileName", fileName);
@@ -88,7 +86,7 @@ public class BackupController extends UseCaseController {
      */
     public OperationResult restoreBackup(String backupId) {
         requirePermission(Modules.BACKUP, Modules.CREATE);
-        BackupCatalog entry = catalogDAO.findById(backupId);
+        BackupCatalog entry = persistence.findBackupById(backupId);
         if (entry == null) {
             reportNotFound();
             return OperationResult.fail(getLastMessage());

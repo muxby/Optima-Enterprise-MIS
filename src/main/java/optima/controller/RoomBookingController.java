@@ -9,7 +9,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import optima.dao.RoomBookingDAO;
 import optima.model.Employee;
 import optima.model.Room;
 import optima.model.RoomBooking;
@@ -21,7 +20,6 @@ import optima.service.ValidationResult;
 
 /** GRASP Controller for UC-06 Book Meeting Room. */
 public class RoomBookingController extends UseCaseController {
-    private final RoomBookingDAO bookingDAO = new RoomBookingDAO();
     private final ConfigurationManager cfg = ConfigurationManager.getInstance();
     private final SequenceGenerator seq = new SequenceGenerator();
     private List<Room> rooms = new ArrayList<>();
@@ -43,7 +41,7 @@ public class RoomBookingController extends UseCaseController {
     public List<Room> openMeetingRooms() {
         requirePermission(Modules.ROOM_BOOKING, Modules.VIEW);
         date = LocalDate.now();
-        rooms = bookingDAO.findRoomsWithBookings(date);
+        rooms = persistence.findRoomsWithBookings(date);
         return rooms;
     }
 
@@ -52,7 +50,7 @@ public class RoomBookingController extends UseCaseController {
         this.date = date == null ? LocalDate.now() : date;
         this.room = null;
         this.validated = false;
-        rooms = bookingDAO.findRooms(this.date, Math.max(0, minimumCapacity), facilities == null ? List.of() : facilities);
+        rooms = persistence.findRooms(this.date, Math.max(0, minimumCapacity), facilities == null ? List.of() : facilities);
         return rooms;
     }
 
@@ -94,7 +92,7 @@ public class RoomBookingController extends UseCaseController {
             needAlternatives = attendeeCount > 0;
         }
         if (needAlternatives) {
-            for (Room alternative : bookingDAO.findFreeAlternatives(date, slotStart, slotEnd)) {
+            for (Room alternative : persistence.findFreeRooms(date, slotStart, slotEnd)) {
                 if (alternative.fitsCapacity(attendeeCount) && !alternative.getRoomId().equals(room.getRoomId())) {
                     suggestions.add(alternative);
                 }
@@ -148,7 +146,7 @@ public class RoomBookingController extends UseCaseController {
         RoomBooking booking;
         tx.begin();
         try {
-            boolean clash = bookingDAO.existsOverlap(room.getRoomId(), date, slotStart, slotEnd);
+            boolean clash = persistence.existsBookingOverlap(room.getRoomId(), date, slotStart, slotEnd);
             if (clash) {
                 tx.rollback(); // ext. 9a: the slot was taken meanwhile
                 validated = false;
@@ -158,7 +156,7 @@ public class RoomBookingController extends UseCaseController {
             booking = room.createBooking(bookingId, organiser, date, slotStart, slotEnd, title);
             booking.setAttendeeCount(attendeeCount);
             booking.setNotes(notes);
-            bookingDAO.save(booking);
+            persistence.saveRoomBooking(booking);
             tx.commit();
         } catch (RuntimeException e) {
             tx.rollback();
@@ -179,17 +177,17 @@ public class RoomBookingController extends UseCaseController {
     // ---- the organiser's own bookings ---------------------------------------------------------
 
     public List<RoomBooking> openMyBookings() {
-        return bookingDAO.findUpcomingByOrganiser(requireEmployee().getEmployeeId());
+        return persistence.findUpcomingRoomBookings(requireEmployee().getEmployeeId());
     }
 
     public OperationResult cancelBooking(String bookingId) {
-        RoomBooking booking = bookingDAO.findById(bookingId);
+        RoomBooking booking = persistence.findRoomBookingById(bookingId);
         if (booking == null || !booking.getOrganiser().getEmployeeId().equals(requireEmployee().getEmployeeId())) {
             reportNotFound();
             return OperationResult.fail(getLastMessage());
         }
         booking.cancel();
-        bookingDAO.update(booking);
+        persistence.updateRoomBooking(booking);
         return OperationResult.ok(bookingId, null);
     }
 }

@@ -7,7 +7,6 @@ import java.util.Map;
 
 import optima.adapter.BiometricDeviceAdapter;
 import optima.adapter.IBiometricAdapter;
-import optima.dao.EmployeeDAO;
 import optima.model.Branch;
 import optima.model.Department;
 import optima.model.Designation;
@@ -22,7 +21,6 @@ import optima.service.ValidationResult;
 
 /** GRASP Controller + Creator for UC-04 Manage Employee Records (onboarding). */
 public class EmployeeRecordsController extends UseCaseController {
-    private final EmployeeDAO employeeDAO = new EmployeeDAO();
     private final SequenceGenerator seq = new SequenceGenerator();
     private final UserAccessController uac;
     private final IBiometricAdapter bio = new BiometricDeviceAdapter();
@@ -37,13 +35,13 @@ public class EmployeeRecordsController extends UseCaseController {
 
     public List<Employee> listEmployees() {
         requirePermission(Modules.EMPLOYEE_RECORDS, Modules.VIEW);
-        return employeeDAO.findAll();
+        return persistence.findAllEmployees();
     }
 
     public FormData openEmployeeRecordsAndChooseOnboard() {
         requirePermission(Modules.EMPLOYEE_RECORDS, Modules.CREATE);
         draft.clear();
-        form = employeeDAO.loadOnboardingOptions();
+        form = persistence.loadOnboardingOptions();
         return form;
     }
 
@@ -95,10 +93,10 @@ public class EmployeeRecordsController extends UseCaseController {
         validateFormats();
         Map<String, Object> personal = personalDetails();
         String cnic = (String) personal.get("cnic");
-        if (!blank(cnic) && employeeDAO.existsByCnic(cnic)) {
+        if (!blank(cnic) && persistence.existsCnic(cnic)) {
             validation.addError("cnic", "An employee with this CNIC already exists.");
         }
-        if (!blank(biometricId) && employeeDAO.existsByBiometricId(biometricId.trim())) {
+        if (!blank(biometricId) && persistence.existsBiometricId(biometricId.trim())) {
             validation.addError("biometricId", "This biometric ID is already linked to another employee.");
         }
         if (validation.isValid()) {
@@ -181,7 +179,7 @@ public class EmployeeRecordsController extends UseCaseController {
         }
         Employee emp = new Employee(employeeId, personalDetails(), employmentDetails());
         EmploymentHistory hist = emp.addHistory("Onboarded", "Onboarded by " + currentUser.getUsername());
-        employeeDAO.saveWithHistory(emp, hist);
+        persistence.saveEmployee(emp, hist);
 
         Map<String, Object> data = new HashMap<>();
         data.put("employeeId", employeeId);

@@ -7,7 +7,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import optima.dao.ClaimDAO;
 import optima.model.ClaimVerification;
 import optima.model.PettyCashTransaction;
 import optima.model.ReimbursementClaim;
@@ -19,7 +18,6 @@ import optima.service.ValidationResult;
 
 /** GRASP Controller for UC-10 Process Reimbursement Claim (Admin Manager, then Finance Manager). */
 public class ClaimProcessingController extends UseCaseController {
-    private final ClaimDAO claimDAO = new ClaimDAO();
     private final PettyCashController pcc;
     private ReimbursementClaim current;
     private List<ReimbursementClaim> monthClaims = new ArrayList<>();
@@ -38,12 +36,12 @@ public class ClaimProcessingController extends UseCaseController {
 
     public List<ReimbursementClaim> openClaimsVerificationQueue() {
         requirePermission(Modules.CLAIM_PROCESSING, Modules.VIEW);
-        return claimDAO.findPendingForVerification();
+        return persistence.findPendingClaims();
     }
 
     public ReimbursementClaim selectClaimAndReviewReceipt(String claimNumber) {
         requirePermission(Modules.CLAIM_PROCESSING, Modules.VIEW);
-        current = claimDAO.findByClaimNumber(claimNumber);
+        current = persistence.findClaimByNumber(claimNumber);
         if (current == null) {
             reportNotFound();
             return null;
@@ -71,8 +69,8 @@ public class ClaimProcessingController extends UseCaseController {
             ClaimVerification ver = current.addVerification("ADMIN", currentUser, "FORWARDED", remarks.trim());
             current.changeStatus(RequestStatus.IN_REVIEW, currentUser, remarks.trim());
             current.addRemark("Admin: " + remarks.trim());
-            claimDAO.saveVerification(ver);
-            claimDAO.update(current);
+            persistence.saveClaimVerification(ver);
+            persistence.updateClaim(current);
             tx.commit();
         } catch (RuntimeException e) {
             tx.rollback();
@@ -100,7 +98,7 @@ public class ClaimProcessingController extends UseCaseController {
         current.addVerification(isFinanceStage() ? "FINANCE" : "ADMIN", currentUser, "REJECTED", reason.trim());
         current.changeStatus(RequestStatus.REJECTED, currentUser, reason.trim());
         current.addRemark("Rejected: " + reason.trim());
-        claimDAO.update(current);
+        persistence.updateClaim(current);
         notifier.notifyUser(current.getRequester().getAccount(), "Your claim " + current.getNumber() + " was rejected: "
                 + reason.trim(), current.getNumber());
         audit.record(currentUser, "REJECT_CLAIM", "ReimbursementClaim", current.getNumber());
@@ -111,18 +109,18 @@ public class ClaimProcessingController extends UseCaseController {
 
     public List<ReimbursementClaim> openFinanceQueue() {
         requirePermission(Modules.CLAIM_PROCESSING, Modules.VIEW);
-        return claimDAO.findFinanceQueue();
+        return persistence.findFinanceClaimQueue();
     }
 
     public ReimbursementClaim selectClaimInFinanceQueue(String claimNumber) {
         requirePermission(Modules.CLAIM_PROCESSING, Modules.VIEW);
-        current = claimDAO.findByClaimNumber(claimNumber);
+        current = persistence.findClaimByNumber(claimNumber);
         if (current == null) {
             reportNotFound();
             monthClaims = new ArrayList<>();
             return null;
         }
-        monthClaims = claimDAO.findMonthlyClaims(current.getRequester().getEmployeeId(),
+        monthClaims = persistence.findMonthlyClaims(current.getRequester().getEmployeeId(),
                 YearMonth.from(current.getExpenseDate()));
         return current;
     }
@@ -163,7 +161,7 @@ public class ClaimProcessingController extends UseCaseController {
             return result;
         }
         current.approve(approvedAmount, currentUser, remarks);
-        claimDAO.update(current);
+        persistence.updateClaim(current);
         audit.record(currentUser, "APPROVE_CLAIM", "ReimbursementClaim", current.getNumber(),
                 "Approved " + approvedAmount.toPlainString());
         return result;
@@ -176,7 +174,7 @@ public class ClaimProcessingController extends UseCaseController {
     public OperationResult recordPettyCashPayment(String claimNumber, BigDecimal approvedAmount) {
         requirePermission(Modules.CLAIM_PROCESSING, Modules.APPROVE);
         if (current == null || !current.getNumber().equals(claimNumber)) {
-            current = claimDAO.findByClaimNumber(claimNumber);
+            current = persistence.findClaimByNumber(claimNumber);
         }
         if (current == null) {
             reportNotFound();
@@ -196,7 +194,7 @@ public class ClaimProcessingController extends UseCaseController {
             txn = pcc.payApprovedClaim(claim);
             if (txn != null) {
                 claim.linkVoucher(txn);
-                claimDAO.update(claim);
+                persistence.updateClaim(claim);
             }
             tx.commit();
         } catch (RuntimeException e) {
@@ -207,7 +205,7 @@ public class ClaimProcessingController extends UseCaseController {
         if (txn == null) {
             // ext. 6a: insufficient petty cash - the claim stays approved until the fund is replenished
             claim.addRemark("Approved - awaiting petty cash replenishment");
-            claimDAO.update(claim);
+            persistence.updateClaim(claim);
             return OperationResult.fail("Petty cash is insufficient to pay this claim. It stays approved and can be "
                     + "paid after the fund is replenished.");
         }

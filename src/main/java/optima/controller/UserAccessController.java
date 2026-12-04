@@ -5,11 +5,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import optima.dao.AuditLogDAO;
-import optima.dao.DepartmentDAO;
-import optima.dao.EmployeeDAO;
-import optima.dao.RoleDAO;
-import optima.dao.UserAccountDAO;
 import optima.model.AuditLog;
 import optima.model.Department;
 import optima.model.Employee;
@@ -24,10 +19,6 @@ import optima.service.ValidationResult;
 
 /** GRASP Controller for UC-01 Manage User Access. */
 public class UserAccessController extends UseCaseController {
-    private final UserAccountDAO userDAO = new UserAccountDAO();
-    private final RoleDAO roleDAO = new RoleDAO();
-    private final DepartmentDAO deptDAO = new DepartmentDAO();
-    private final EmployeeDAO employeeDAO = new EmployeeDAO();
     private final PasswordService pwd = new PasswordService();
     private final Map<String, Object> pending = new HashMap<>();
     private String lastTemporaryPassword;
@@ -38,15 +29,15 @@ public class UserAccessController extends UseCaseController {
 
     public List<UserAccount> openUserRoleManagement() {
         requirePermission(Modules.USER_ACCESS, Modules.VIEW);
-        return userDAO.findAllWithDetails();
+        return persistence.findAllUserAccounts();
     }
 
     public FormData createUserAccount() {
         requirePermission(Modules.USER_ACCESS, Modules.CREATE);
         pending.clear();
         FormData form = new FormData();
-        form.put("departments", deptDAO.findAllActive());
-        form.put("roles", roleDAO.findAllActive());
+        form.put("departments", persistence.findActiveDepartments());
+        form.put("roles", persistence.findActiveRoles());
         return form;
     }
 
@@ -63,11 +54,11 @@ public class UserAccessController extends UseCaseController {
         }
         if (!user.matches("[a-z0-9._]{3,30}")) {
             result.addError("username", "Use 3-30 lower-case letters, digits, dots or underscores.");
-        } else if (userDAO.existsByUsername(user)) {
+        } else if (persistence.existsUsername(user)) {
             result.addError("username", "This username is already taken.");
         }
-        Employee emp = employeeDAO.findById(employeeId.trim());
-        UserAccount linked = emp == null ? null : userDAO.findByEmployeeId(emp.getEmployeeId());
+        Employee emp = persistence.findEmployeeById(employeeId.trim());
+        UserAccount linked = emp == null ? null : persistence.findUserAccountByEmployeeId(emp.getEmployeeId());
         if (emp == null) {
             result.addError("employeeId", "No employee has this ID.");
         } else if (!emp.isActive()) {
@@ -77,11 +68,11 @@ public class UserAccessController extends UseCaseController {
         } else if (!emp.getFullName().equalsIgnoreCase(fullName.trim())) {
             result.addError("fullName", "The name does not match employee " + emp.getEmployeeId() + " (" + emp.getFullName() + ").");
         }
-        Role roleObj = roleDAO.findByName(role);
+        Role roleObj = persistence.findRoleByName(role);
         if (roleObj == null || !roleObj.isActive()) {
             result.addError("role", "Unknown or inactive role.");
         }
-        Department dept = deptDAO.findByName(department);
+        Department dept = persistence.findDepartmentByName(department);
         if (dept == null || !dept.isActive()) {
             result.addError("department", "Unknown or inactive department.");
         }
@@ -96,7 +87,7 @@ public class UserAccessController extends UseCaseController {
     }
 
     public List<Permission> confirmRolePermissions(String role) {
-        Role r = roleDAO.findByName(role);
+        Role r = persistence.findRoleByName(role);
         return r == null ? List.of() : r.getPermissions();
     }
 
@@ -107,7 +98,7 @@ public class UserAccessController extends UseCaseController {
             return OperationResult.fail("Enter and validate the user details first.");
         }
         String username = (String) pending.get("username");
-        if (userDAO.existsByUsername(username)) {
+        if (persistence.existsUsername(username)) {
             return OperationResult.fail("The username '" + username + "' was taken in the meantime.");
         }
         UserAccount acc = createAccount(emp, username, (Role) pending.get("roleObject"), (Department) pending.get("department"));
@@ -129,7 +120,7 @@ public class UserAccessController extends UseCaseController {
         acc.setPassword(hash, salt);
         acc.requirePasswordChange();
         acc.activate();
-        userDAO.save(acc);
+        persistence.saveUserAccount(acc);
         lastTemporaryPassword = tempPwd;
         return acc;
     }
@@ -139,7 +130,7 @@ public class UserAccessController extends UseCaseController {
      * The temporary password is available from getLastTemporaryPassword().
      */
     public UserAccount provisionEmployeeAccount(Employee emp) {
-        Role role = roleDAO.findByName("Employee");
+        Role role = persistence.findRoleByName("Employee");
         if (role == null) {
             throw new IllegalStateException("The Employee role is not configured.");
         }
@@ -149,7 +140,7 @@ public class UserAccessController extends UseCaseController {
             base = (base + "user").substring(0, 4);
         }
         String username = base;
-        for (int n = 2; userDAO.existsByUsername(username); n++) {
+        for (int n = 2; persistence.existsUsername(username); n++) {
             username = base + n;
         }
         UserAccount acc = createAccount(emp, username, role, emp.getDepartment());
@@ -171,7 +162,7 @@ public class UserAccessController extends UseCaseController {
 
     public OperationResult deactivateAccount(String username, String reason) {
         requirePermission(Modules.USER_ACCESS, Modules.UPDATE);
-        UserAccount acc = userDAO.findById(username);
+        UserAccount acc = persistence.findUserAccountByUsername(username);
         if (acc == null) {
             return OperationResult.fail("Account not found.");
         }
@@ -182,7 +173,7 @@ public class UserAccessController extends UseCaseController {
             return OperationResult.fail("A reason is required to deactivate an account.");
         }
         acc.deactivate(reason);
-        userDAO.update(acc);
+        persistence.updateUserAccount(acc);
         audit.record(currentUser, "DEACTIVATE_ACCOUNT", "UserAccount", username, reason);
         return OperationResult.ok(username, null);
     }
@@ -190,12 +181,12 @@ public class UserAccessController extends UseCaseController {
     /** Reactivates an inactive or locked account and clears the failed-login counter. */
     public OperationResult activateAccount(String username) {
         requirePermission(Modules.USER_ACCESS, Modules.UPDATE);
-        UserAccount acc = userDAO.findById(username);
+        UserAccount acc = persistence.findUserAccountByUsername(username);
         if (acc == null) {
             return OperationResult.fail("Account not found.");
         }
         acc.activate();
-        userDAO.update(acc);
+        persistence.updateUserAccount(acc);
         audit.record(currentUser, "ACTIVATE_ACCOUNT", "UserAccount", username);
         return OperationResult.ok(username, null);
     }
@@ -203,7 +194,7 @@ public class UserAccessController extends UseCaseController {
     /** Issues a new temporary password that must be changed at the next login. */
     public OperationResult resetPassword(String username) {
         requirePermission(Modules.USER_ACCESS, Modules.UPDATE);
-        UserAccount acc = userDAO.findById(username);
+        UserAccount acc = persistence.findUserAccountByUsername(username);
         if (acc == null) {
             return OperationResult.fail("Account not found.");
         }
@@ -215,13 +206,13 @@ public class UserAccessController extends UseCaseController {
             acc.activate();
         }
         acc.setFailedLoginCount(0);
-        userDAO.update(acc);
+        persistence.updateUserAccount(acc);
         audit.record(currentUser, "RESET_PASSWORD", "UserAccount", username);
         return OperationResult.ok(username, Map.of("temporaryPassword", tempPwd));
     }
 
     public List<AuditLog> findAuditLog(String user, String action, LocalDate from, LocalDate to) {
         requirePermission(Modules.USER_ACCESS, Modules.VIEW);
-        return new AuditLogDAO().findByFilter(user, action, from, to);
+        return persistence.findAuditLogsByFilter(user, action, from, to);
     }
 }

@@ -8,8 +8,6 @@ import optima.adapter.IPrintService;
 import optima.adapter.IReportExporter;
 import optima.adapter.JavaPrintServiceAdapter;
 import optima.adapter.PrintDocument;
-import optima.dao.DepartmentDAO;
-import optima.dao.ReportDAO;
 import optima.model.Department;
 import optima.model.OperationalReport;
 import optima.model.ReportCriteria;
@@ -24,8 +22,7 @@ import optima.service.ReportBuilderFactory;
 
 /** GRASP Controller for UC-14 Generate Operational Report (read-only). */
 public class ReportController extends UseCaseController {
-    private final ReportDAO reportDAO = new ReportDAO();
-    private final ReportBuilderFactory factory = new ReportBuilderFactory(reportDAO);
+    private final ReportBuilderFactory factory = new ReportBuilderFactory(persistence.getReportDAO());
     private final IPrintService printer = new JavaPrintServiceAdapter();
     private OperationalReport report;
     private ReportCriteria criteria;
@@ -36,11 +33,11 @@ public class ReportController extends UseCaseController {
 
     public List<ReportDefinition> openReportsModule() {
         requirePermission(Modules.REPORTS, Modules.VIEW);
-        return reportDAO.findActiveDefinitions();
+        return persistence.findActiveReportDefinitions();
     }
 
     public List<Department> getDepartments() {
-        return new DepartmentDAO().findAllActive();
+        return persistence.findActiveDepartments();
     }
 
     public OperationalReport selectReportAndFilters(ReportType reportType, DateRange reportingPeriod,
@@ -64,7 +61,7 @@ public class ReportController extends UseCaseController {
         if (report == null) {
             return List.of();
         }
-        return reportDAO.findUnderlying(figure, criteria);
+        return persistence.findUnderlyingRecords(figure, criteria);
     }
 
     public OperationResult choosePrintOrExport(OutputOption option) {
@@ -80,7 +77,7 @@ public class ReportController extends UseCaseController {
                         + "offline). Export the report as PDF instead.");
             }
             report.setOutputFormat("PRINT");
-            reportDAO.save(report);
+            persistence.saveOperationalReport(report);
             audit.record(currentUser, "REPORT_PRINT", "OperationalReport", report.getReportId(),
                     report.getDefinition().getReportName());
             return OperationResult.ok(report.getReportId(), Map.of("pages", doc.getPageCount()));
@@ -99,7 +96,7 @@ public class ReportController extends UseCaseController {
         }
         IReportExporter exporter = factory.getExporter(format);
         File file = exporter.export(report, location);
-        reportDAO.save(report);
+        persistence.saveOperationalReport(report);
         audit.record(currentUser, "REPORT_EXPORT", "OperationalReport", report.getReportId(),
                 report.getDefinition().getReportName() + " -> " + file.getName());
         return OperationResult.ok(report.getReportId(), Map.of("file", file.getAbsolutePath()));

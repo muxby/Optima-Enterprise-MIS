@@ -10,8 +10,6 @@ import java.util.Map;
 import optima.adapter.IPrintService;
 import optima.adapter.JavaPrintServiceAdapter;
 import optima.adapter.PrintDocument;
-import optima.dao.DepartmentDAO;
-import optima.dao.PettyCashDAO;
 import optima.model.Department;
 import optima.model.PettyCashFund;
 import optima.model.PettyCashTransaction;
@@ -27,7 +25,6 @@ import optima.service.ValidationResult;
 
 /** GRASP Controller for UC-11 Record Petty Cash Transaction and the Claim Payout extension of UC-10. */
 public class PettyCashController extends UseCaseController {
-    private final PettyCashDAO pettyCashDAO = new PettyCashDAO();
     private final SequenceGenerator seq = new SequenceGenerator();
     private final IPrintService printer = new JavaPrintServiceAdapter();
     private PettyCashFund fund;
@@ -42,13 +39,13 @@ public class PettyCashController extends UseCaseController {
 
     public PettyCashFund openPettyCashModule() {
         requirePermission(Modules.PETTY_CASH, Modules.VIEW);
-        fund = pettyCashDAO.loadFund();
+        fund = persistence.loadPettyCashFund();
         return fund;
     }
 
     public List<PettyCashTransaction> getRecentTransactions() {
         requirePermission(Modules.PETTY_CASH, Modules.VIEW);
-        return pettyCashDAO.findRecent(25);
+        return persistence.findRecentTransactions(25);
     }
 
     public FormData chooseNewTransactionAndType(TransactionType type) {
@@ -58,7 +55,7 @@ public class PettyCashController extends UseCaseController {
         }
         this.type = type;
         this.draft = null;
-        departments = new DepartmentDAO().findAllActive();
+        departments = persistence.findActiveDepartments();
         FormData form = new FormData();
         form.put("types", allowedTypesFor(currentUser));
         form.put("categories", ConfigurationManager.getInstance().getList("PETTY_CASH_CATEGORIES"));
@@ -88,7 +85,7 @@ public class PettyCashController extends UseCaseController {
             result.addError("type", "Choose the transaction type first.");
             return result;
         }
-        fund = pettyCashDAO.loadFund();
+        fund = persistence.loadPettyCashFund();
         Department dept = departments.stream().filter(d -> d.getDepartmentName().equalsIgnoreCase(
                 String.valueOf(department).trim())).findFirst().orElse(null);
         if (amount == null || amount.signum() <= 0) {
@@ -166,7 +163,7 @@ public class PettyCashController extends UseCaseController {
         PettyCashTransaction txn;
         tx.begin();
         try {
-            fund = pettyCashDAO.lockFund();
+            fund = persistence.lockPettyCashFund();
             boolean possible = type == TransactionType.DISBURSEMENT ? fund.canDisburse(amount) : fund.canReplenish(amount);
             if (!possible) {
                 tx.rollback();
@@ -177,8 +174,8 @@ public class PettyCashController extends UseCaseController {
             String voucherNo = seq.nextId("PCV");
             txn = type == TransactionType.DISBURSEMENT ? fund.recordDisbursement(voucherNo, draft, currentUser)
                     : fund.recordReplenishment(voucherNo, draft, currentUser);
-            pettyCashDAO.saveTransaction(txn);
-            pettyCashDAO.updateFund(fund);
+            persistence.savePettyCashTransaction(txn);
+            persistence.updatePettyCashFund(fund);
             tx.commit();
         } catch (RuntimeException e) {
             tx.rollback();
@@ -200,7 +197,7 @@ public class PettyCashController extends UseCaseController {
         if (blank(reason)) {
             return OperationResult.fail("A reason is required to reverse a transaction.");
         }
-        PettyCashTransaction original = pettyCashDAO.findById(voucherNumber);
+        PettyCashTransaction original = persistence.findPettyCashTransaction(voucherNumber);
         if (original == null) {
             reportNotFound();
             return OperationResult.fail(getLastMessage());
@@ -211,14 +208,14 @@ public class PettyCashController extends UseCaseController {
         if ("Claim Payout".equals(original.getCategory())) {
             return OperationResult.fail("A claim payout cannot be reversed here because the claim is already closed as paid.");
         }
-        if (pettyCashDAO.existsReversalOf(voucherNumber)) {
+        if (persistence.existsPettyCashReversal(voucherNumber)) {
             return OperationResult.fail("Voucher " + voucherNumber + " has already been reversed.");
         }
         PettyCashTransaction txn;
         tx.begin();
         try {
-            fund = pettyCashDAO.lockFund();
-            if (pettyCashDAO.existsReversalOf(voucherNumber)) {
+            fund = persistence.lockPettyCashFund();
+            if (persistence.existsPettyCashReversal(voucherNumber)) {
                 tx.rollback();
                 return OperationResult.fail("Voucher " + voucherNumber + " has already been reversed.");
             }
@@ -228,8 +225,8 @@ public class PettyCashController extends UseCaseController {
                 return OperationResult.fail("The balance is too low to reverse this replenishment.");
             }
             txn = fund.recordReversal(seq.nextId("PCV"), original, reason.trim(), currentUser);
-            pettyCashDAO.saveTransaction(txn);
-            pettyCashDAO.updateFund(fund);
+            persistence.savePettyCashTransaction(txn);
+            persistence.updatePettyCashFund(fund);
             tx.commit();
         } catch (RuntimeException e) {
             tx.rollback();
@@ -271,7 +268,7 @@ public class PettyCashController extends UseCaseController {
     public PettyCashTransaction payApprovedClaim(ReimbursementClaim claim) {
         tx.begin();
         try {
-            fund = pettyCashDAO.lockFund();
+            fund = persistence.lockPettyCashFund();
             BigDecimal amount = claim.getApprovedAmount();
             if (amount == null || !fund.canDisburse(amount)) {
                 tx.rollback();
@@ -287,8 +284,8 @@ public class PettyCashController extends UseCaseController {
             details.put("description", "Reimbursement of claim " + claim.getNumber());
             details.put("billReference", claim.getNumber());
             PettyCashTransaction txn = fund.recordDisbursement(seq.nextId("PCV"), details, currentUser);
-            pettyCashDAO.saveTransaction(txn);
-            pettyCashDAO.updateFund(fund);
+            persistence.savePettyCashTransaction(txn);
+            persistence.updatePettyCashFund(fund);
             tx.commit();
             return txn;
         } catch (RuntimeException e) {

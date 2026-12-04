@@ -9,8 +9,6 @@ import java.util.Map;
 import optima.adapter.IPrintService;
 import optima.adapter.JavaPrintServiceAdapter;
 import optima.adapter.PrintDocument;
-import optima.dao.AssetDAO;
-import optima.dao.EmployeeDAO;
 import optima.model.Asset;
 import optima.model.AssetAllocation;
 import optima.model.Employee;
@@ -22,8 +20,6 @@ import optima.service.ValidationResult;
 
 /** GRASP Controller for UC-05 Allocate IT Asset. */
 public class AssetAllocationController extends UseCaseController {
-    private final AssetDAO assetDAO = new AssetDAO();
-    private final EmployeeDAO employeeDAO = new EmployeeDAO();
     private final IPrintService printer = new JavaPrintServiceAdapter();
     private Asset asset;
     private Employee recipient;
@@ -40,8 +36,8 @@ public class AssetAllocationController extends UseCaseController {
         recipient = null;
         details = null;
         FormData options = new FormData();
-        options.put("overdue", assetDAO.findOverdueTemporaryAllocations());
-        options.put("assets", assetDAO.findAll());
+        options.put("overdue", persistence.findOverdueAllocations());
+        options.put("assets", persistence.findAllAssets());
         options.put("types", List.of("Permanent", "Temporary"));
         options.put("conditions", List.of("New", "Good", "Fair", "Poor"));
         return options;
@@ -50,7 +46,7 @@ public class AssetAllocationController extends UseCaseController {
     public Asset searchAsset(String assetTag, String serialNumber, String category) {
         requirePermission(Modules.ASSET, Modules.VIEW);
         details = null;
-        asset = assetDAO.search(assetTag, serialNumber, category);
+        asset = persistence.searchAsset(assetTag, serialNumber, category);
         if (asset == null) {
             reportNotFound();
         } else if (!asset.isAvailable()) {
@@ -62,7 +58,7 @@ public class AssetAllocationController extends UseCaseController {
     public Employee selectRecipientEmployee(String employeeIdOrName) {
         requirePermission(Modules.ASSET, Modules.VIEW);
         details = null;
-        recipient = employeeDAO.findByIdOrName(employeeIdOrName);
+        recipient = persistence.findEmployeeByIdOrName(employeeIdOrName);
         if (recipient == null) {
             reportNotFound();
         }
@@ -127,16 +123,16 @@ public class AssetAllocationController extends UseCaseController {
         AssetAllocation alloc;
         tx.begin();
         try {
-            asset = assetDAO.lockForUpdate(asset.getAssetTag());
+            asset = persistence.lockAsset(asset.getAssetTag());
             if (asset == null || !asset.isAvailable()) {
                 tx.rollback(); // ext. 7b: allocated by another user in the meantime
                 details = null;
                 return OperationResult.fail("The asset was allocated or changed by another user. Search again.");
             }
             alloc = asset.allocateTo(recipient, details);
-            assetDAO.saveAllocation(alloc);
-            assetDAO.update(asset);
-            assetDAO.saveHistory(asset.getLatestHistory());
+            persistence.saveAssetAllocation(alloc);
+            persistence.updateAsset(asset);
+            persistence.saveAssetHistory(asset.getLatestHistory());
             tx.commit();
         } catch (RuntimeException e) {
             tx.rollback();
@@ -158,7 +154,7 @@ public class AssetAllocationController extends UseCaseController {
 
     public List<AssetAllocation> listOpenAllocations() {
         requirePermission(Modules.ASSET, Modules.VIEW);
-        return assetDAO.findOpenAllocations();
+        return persistence.findOpenAssetAllocations();
     }
 
     /** Records the return of an allocated asset; the asset becomes Available again. */
@@ -167,7 +163,7 @@ public class AssetAllocationController extends UseCaseController {
         if (blank(conditionAtReturn)) {
             return OperationResult.fail("Record the condition of the returned asset.");
         }
-        AssetAllocation alloc = assetDAO.findOpenAllocations().stream()
+        AssetAllocation alloc = persistence.findOpenAssetAllocations().stream()
                 .filter(a -> a.getAllocationId().equals(allocationId)).findFirst().orElse(null);
         if (alloc == null) {
             reportNotFound();
@@ -176,11 +172,11 @@ public class AssetAllocationController extends UseCaseController {
         Asset locked;
         tx.begin();
         try {
-            locked = assetDAO.lockForUpdate(alloc.getAsset().getAssetTag());
+            locked = persistence.lockAsset(alloc.getAsset().getAssetTag());
             alloc.setAsset(locked);
-            assetDAO.saveHistory(locked.returnFrom(alloc, LocalDate.now(), conditionAtReturn));
-            assetDAO.closeAllocation(alloc);
-            assetDAO.update(locked);
+            persistence.saveAssetHistory(locked.returnFrom(alloc, LocalDate.now(), conditionAtReturn));
+            persistence.closeAssetAllocation(alloc);
+            persistence.updateAsset(locked);
             tx.commit();
         } catch (RuntimeException e) {
             tx.rollback();

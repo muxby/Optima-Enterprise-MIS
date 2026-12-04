@@ -3,7 +3,6 @@ package optima.controller;
 import java.util.List;
 import java.util.Map;
 
-import optima.dao.RequestDAO;
 import optima.model.Request;
 import optima.model.StatusHistoryEntry;
 import optima.model.UserAccount;
@@ -12,7 +11,6 @@ import optima.service.OperationResult;
 
 /** GRASP Controller for UC-08 Handle Request (Admin Manager / IT Manager). */
 public class RequestHandlingController extends UseCaseController {
-    private final RequestDAO requestDAO = new RequestDAO();
     private Request current;
 
     public RequestHandlingController(UserAccount currentUser) {
@@ -21,7 +19,7 @@ public class RequestHandlingController extends UseCaseController {
 
     public List<Request> openRequestQueue() {
         requirePermission(Modules.REQUEST_QUEUE, Modules.VIEW);
-        List<Request> queue = requestDAO.findOpenQueue(currentUser);
+        List<Request> queue = persistence.findOpenRequestQueue(currentUser);
         for (Request req : queue) {
             req.isOverdue(); // each request knows its own target time; the view highlights the overdue ones
         }
@@ -30,7 +28,7 @@ public class RequestHandlingController extends UseCaseController {
 
     public Request selectRequest(String ticketNumber) {
         requirePermission(Modules.REQUEST_QUEUE, Modules.VIEW);
-        current = requestDAO.findByTicket(ticketNumber);
+        current = persistence.findRequestByTicket(ticketNumber);
         if (current == null) {
             reportNotFound();
             return null;
@@ -74,18 +72,18 @@ public class RequestHandlingController extends UseCaseController {
         boolean updated;
         tx.begin();
         try {
-            updated = requestDAO.updateWithVersion(current);
+            updated = persistence.updateRequestWithVersion(current);
             if (updated) {
-                requestDAO.saveHistory(h);
+                persistence.saveRequestHistory(h);
             }
             tx.commit();
         } catch (RuntimeException e) {
             tx.rollback();
-            current = requestDAO.findByTicket(ticketNumber);
+            current = persistence.findRequestByTicket(ticketNumber);
             throw e;
         }
         if (!updated) {
-            current = requestDAO.findByTicket(ticketNumber); // ext. 5a: show the latest state
+            current = persistence.findRequestByTicket(ticketNumber); // ext. 5a: show the latest state
             return OperationResult.fail("This request was changed by another manager. The latest details are shown.");
         }
         UserAccount requester = current.getRequester() == null ? null : current.getRequester().getAccount();

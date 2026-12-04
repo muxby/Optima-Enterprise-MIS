@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import optima.dao.SystemConfigDAO;
 import optima.model.ConfigHistory;
 import optima.model.SettingChange;
 import optima.model.SystemConfig;
@@ -17,7 +16,6 @@ import optima.service.ValidationResult;
 
 /** GRASP Controller for UC-02 Configure System Settings. */
 public class ConfigurationController extends UseCaseController {
-    private final SystemConfigDAO configDAO = new SystemConfigDAO();
     private final ConfigurationManager cfg = ConfigurationManager.getInstance();
     private final List<SettingChange> pendingChanges = new ArrayList<>();
     private String currentGroup;
@@ -29,7 +27,7 @@ public class ConfigurationController extends UseCaseController {
 
     public Map<String, List<SystemConfig>> openConfiguration() {
         requirePermission(Modules.CONFIGURATION, Modules.VIEW);
-        return configDAO.findAllGrouped();
+        return persistence.findConfigGrouped();
     }
 
     public List<SystemConfig> selectSettingsGroup(String group) {
@@ -67,7 +65,7 @@ public class ConfigurationController extends UseCaseController {
                 case ADD:
                     if (key.isEmpty()) {
                         result.addError("name", "A new setting needs a name.");
-                    } else if (!newKeys.add(key.toLowerCase()) || configDAO.findByKey(key) != null) {
+                    } else if (!newKeys.add(key.toLowerCase()) || persistence.findConfigByKey(key) != null) {
                         result.addError(key, "A setting with this name already exists (names must be unique).");
                     } else if (blank(change.getNewValue())) {
                         result.addError(key, "A value is required.");
@@ -89,7 +87,7 @@ public class ConfigurationController extends UseCaseController {
                     SystemConfig retiring = cfg.getSetting(key);
                     if (retiring == null) {
                         result.addError(key, "This setting no longer exists.");
-                    } else if (configDAO.isReferencedByOpenRecords(key)) {
+                    } else if (persistence.isConfigReferenced(key)) {
                         result.addError(key, "Cannot be retired while open records still reference it.");
                     } else {
                         change.setSetting(retiring);
@@ -133,7 +131,7 @@ public class ConfigurationController extends UseCaseController {
                 ConfigHistory h;
                 switch (change.getAction()) {
                     case ADD:
-                        configDAO.save(setting);
+                        persistence.saveSystemConfig(setting);
                         h = setting.changeValue(change.getNewValue(), currentUser, "Added: " + changeReason);
                         break;
                     case EDIT:
@@ -142,8 +140,8 @@ public class ConfigurationController extends UseCaseController {
                     default:
                         h = setting.retire(currentUser, "Retired: " + changeReason);
                 }
-                configDAO.update(setting);
-                configDAO.saveHistory(h);
+                persistence.updateSystemConfig(setting);
+                persistence.saveConfigHistory(h);
             }
             tx.commit();
         } catch (RuntimeException e) {
@@ -167,6 +165,6 @@ public class ConfigurationController extends UseCaseController {
     }
 
     public List<ConfigHistory> getRecentHistory() {
-        return configDAO.findRecentHistory(50);
+        return persistence.findRecentConfigHistory(50);
     }
 }

@@ -33,6 +33,7 @@ import optima.model.RequestStatusHistory;
 import optima.model.Role;
 import optima.model.Room;
 import optima.model.RoomBooking;
+import optima.model.StatusHistoryEntry;
 import optima.model.StockItem;
 import optima.model.StockMovement;
 import optima.model.SystemConfig;
@@ -42,8 +43,8 @@ import optima.model.enums.ReportType;
 import optima.service.FormData;
 
 /**
- * GRASP Pure Fabrication: Deliverable 5 persistence facade exposing the exact method names used
- * in Design Sequence Diagrams UC01–UC14 and delegating to the SQLite DAOs and DBHandler.
+ * GRASP Pure Fabrication: Deliverable 5 persistence facade. All controllers load and save domain
+ * objects exclusively through PersistenceHandler, which delegates to the SQLite DAOs and DBHandler.
  */
 public class PersistenceHandler {
     private final DBHandler db = DBHandler.getInstance();
@@ -68,14 +69,26 @@ public class PersistenceHandler {
         return db;
     }
 
+    public ReportDAO getReportDAO() {
+        return reportDAO;
+    }
+
     // ---- UC01: Manage User Access -----------------------------------------------------------
 
     public List<UserAccount> findAllUserAccounts() {
         return userDAO.findAllWithDetails();
     }
 
+    public UserAccount findUserAccountByUsername(String username) {
+        return userDAO.findById(username);
+    }
+
     public List<Department> findActiveDepartments() {
         return departmentDAO.findAllActive();
+    }
+
+    public Department findDepartmentByName(String name) {
+        return departmentDAO.findByName(name);
     }
 
     public List<Role> findActiveRoles() {
@@ -102,14 +115,30 @@ public class PersistenceHandler {
         userDAO.save(acc);
     }
 
+    public void updateUserAccount(UserAccount acc) {
+        userDAO.update(acc);
+    }
+
+    public List<AuditLog> findAuditLogsByFilter(String user, String action, LocalDate from, LocalDate to) {
+        return auditLogDAO.findByFilter(user, action, from, to);
+    }
+
     // ---- UC02: Configure System Settings ----------------------------------------------------
 
     public Map<String, List<SystemConfig>> findConfigGrouped() {
         return configDAO.findAllGrouped();
     }
 
+    public SystemConfig findConfigByKey(String configKey) {
+        return configDAO.findByKey(configKey);
+    }
+
     public boolean isConfigReferenced(String configKey) {
         return configDAO.isReferencedByOpenRecords(configKey);
+    }
+
+    public void saveSystemConfig(SystemConfig setting) {
+        configDAO.save(setting);
     }
 
     public void updateSystemConfig(SystemConfig setting) {
@@ -120,10 +149,18 @@ public class PersistenceHandler {
         configDAO.saveHistory(h);
     }
 
+    public List<ConfigHistory> findRecentConfigHistory(int limit) {
+        return configDAO.findRecentHistory(limit);
+    }
+
     // ---- UC03: Maintain Data Backup ---------------------------------------------------------
 
     public List<BackupCatalog> findBackupCatalog() {
         return backupCatalogDAO.findAllOrderByDate();
+    }
+
+    public BackupCatalog findBackupById(String backupId) {
+        return backupCatalogDAO.findById(backupId);
     }
 
     public BackupCatalog findLastSuccessfulBackup() {
@@ -135,6 +172,10 @@ public class PersistenceHandler {
     }
 
     // ---- UC04: Manage Employee Records ------------------------------------------------------
+
+    public List<Employee> findAllEmployees() {
+        return employeeDAO.findAll();
+    }
 
     public FormData loadOnboardingOptions() {
         return employeeDAO.loadOnboardingOptions();
@@ -154,8 +195,20 @@ public class PersistenceHandler {
 
     // ---- UC05: Allocate IT Asset ------------------------------------------------------------
 
+    public List<Asset> findAllAssets() {
+        return assetDAO.findAll();
+    }
+
     public List<AssetAllocation> findOverdueAllocations() {
         return assetDAO.findOverdueTemporaryAllocations();
+    }
+
+    public List<AssetAllocation> findOpenAssetAllocations() {
+        return assetDAO.findOpenAllocations();
+    }
+
+    public void closeAssetAllocation(AssetAllocation allocation) {
+        assetDAO.closeAllocation(allocation);
     }
 
     public Asset searchAsset(String assetTag, String serialNumber, String category) {
@@ -200,8 +253,20 @@ public class PersistenceHandler {
         return roomBookingDAO.existsOverlap(roomId, date, startTime, endTime);
     }
 
+    public List<RoomBooking> findUpcomingRoomBookings(String employeeId) {
+        return roomBookingDAO.findUpcomingByOrganiser(employeeId);
+    }
+
+    public RoomBooking findRoomBookingById(String bookingId) {
+        return roomBookingDAO.findById(bookingId);
+    }
+
     public void saveRoomBooking(RoomBooking booking) {
         roomBookingDAO.save(booking);
+    }
+
+    public void updateRoomBooking(RoomBooking booking) {
+        roomBookingDAO.update(booking);
     }
 
     // ---- UC07 & UC08: Requests --------------------------------------------------------------
@@ -238,7 +303,7 @@ public class PersistenceHandler {
         return requestDAO.updateWithVersion(req);
     }
 
-    public void saveRequestHistory(RequestStatusHistory h) {
+    public void saveRequestHistory(StatusHistoryEntry h) {
         requestDAO.saveHistory(h);
     }
 
@@ -252,12 +317,20 @@ public class PersistenceHandler {
         claimDAO.saveWithHistory(claim, hist);
     }
 
+    public List<ReimbursementClaim> findClaimsByEmployee(String employeeId) {
+        return claimDAO.findByEmployee(employeeId);
+    }
+
     public ReimbursementClaim findOwnClaim(String claimNumber, String employeeId) {
         return claimDAO.findOwnByClaimNumber(claimNumber, employeeId);
     }
 
     public List<ReimbursementClaim> findPendingClaims() {
         return claimDAO.findPendingForVerification();
+    }
+
+    public List<ReimbursementClaim> findFinanceClaimQueue() {
+        return claimDAO.findFinanceQueue();
     }
 
     public ReimbursementClaim findClaimByNumber(String claimNumber) {
@@ -290,6 +363,14 @@ public class PersistenceHandler {
         return pettyCashDAO.lockFund();
     }
 
+    public PettyCashTransaction findPettyCashTransaction(String voucherNumber) {
+        return pettyCashDAO.findById(voucherNumber);
+    }
+
+    public boolean existsPettyCashReversal(String voucherNumber) {
+        return pettyCashDAO.existsReversalOf(voucherNumber);
+    }
+
     public void savePettyCashTransaction(PettyCashTransaction txn) {
         pettyCashDAO.saveTransaction(txn);
     }
@@ -308,6 +389,10 @@ public class PersistenceHandler {
         return stockDAO.findByCodeOrName(itemCodeOrName);
     }
 
+    public List<StockMovement> findStockMovements(StockItem item, int limit) {
+        return stockDAO.findMovements(item, limit);
+    }
+
     public StockItem lockStockItem(String itemCode) {
         return stockDAO.lockItem(itemCode);
     }
@@ -321,6 +406,10 @@ public class PersistenceHandler {
     }
 
     // ---- UC13: Announcements ----------------------------------------------------------------
+
+    public List<Announcement> findAllAnnouncements() {
+        return announcementDAO.findAll();
+    }
 
     public int countRecipients(AudienceType audience, Announcement ann) {
         return announcementDAO.countRecipients(audience, ann);
@@ -336,6 +425,14 @@ public class PersistenceHandler {
 
     public void saveReadTracking(List<AnnouncementRead> reads) {
         announcementDAO.saveReadTracking(reads);
+    }
+
+    public List<Announcement> findVisibleAnnouncements(Employee employee) {
+        return announcementDAO.findVisibleFor(employee);
+    }
+
+    public void markAnnouncementRead(AnnouncementRead read) {
+        announcementDAO.markRead(read);
     }
 
     // ---- UC14: Operational Reports ----------------------------------------------------------
@@ -368,5 +465,13 @@ public class PersistenceHandler {
 
     public void saveNotification(Notification notification) {
         notificationDAO.save(notification);
+    }
+
+    public List<Notification> findUnreadNotifications(UserAccount recipient) {
+        return notificationDAO.findUnread(recipient);
+    }
+
+    public void markAllNotificationsRead(UserAccount recipient) {
+        notificationDAO.markAllRead(recipient);
     }
 }

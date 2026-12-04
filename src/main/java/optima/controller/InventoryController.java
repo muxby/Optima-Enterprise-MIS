@@ -5,7 +5,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import optima.dao.StockDAO;
 import optima.model.StockItem;
 import optima.model.StockMovement;
 import optima.model.UserAccount;
@@ -16,7 +15,6 @@ import optima.service.ValidationResult;
 
 /** GRASP Controller for UC-12 Record Stock Movement. */
 public class InventoryController extends UseCaseController {
-    private final StockDAO stockDAO = new StockDAO();
     private StockItem item;
     private MovementType type;
     private int quantity;
@@ -31,7 +29,7 @@ public class InventoryController extends UseCaseController {
 
     public List<StockItem> openInventoryAndChooseRecordStockMovement() {
         requirePermission(Modules.INVENTORY, Modules.VIEW);
-        List<StockItem> items = stockDAO.findCatalogue(null);
+        List<StockItem> items = persistence.findStockCatalogue(null);
         for (StockItem each : items) {
             each.isAtOrBelowReorderLevel(); // the view highlights the low-stock items
         }
@@ -41,7 +39,7 @@ public class InventoryController extends UseCaseController {
     public StockItem selectItem(String itemCodeOrName) {
         requirePermission(Modules.INVENTORY, Modules.VIEW);
         validated = false;
-        item = stockDAO.findByCodeOrName(itemCodeOrName);
+        item = persistence.findStockItem(itemCodeOrName);
         if (item == null) {
             reportNotFound();
         }
@@ -49,7 +47,7 @@ public class InventoryController extends UseCaseController {
     }
 
     public List<StockMovement> getRecentMovements() {
-        return item == null ? List.of() : stockDAO.findMovements(item, 15);
+        return item == null ? List.of() : persistence.findStockMovements(item, 15);
     }
 
     public FormData selectMovementType(MovementType type) {
@@ -102,19 +100,19 @@ public class InventoryController extends UseCaseController {
         StockItem locked;
         tx.begin();
         try {
-            locked = stockDAO.lockItem(item.getItemCode());
+            locked = persistence.lockStockItem(item.getItemCode());
             ValidationResult recheck = locked == null ? null : locked.validateMovement(type, quantity, date);
             if (recheck == null || !recheck.isValid()) {
                 tx.rollback(); // ext. 9a: the stock changed since it was validated
                 validated = false;
-                item = stockDAO.findByCodeOrName(item.getItemCode());
+                item = persistence.findStockItem(item.getItemCode());
                 return OperationResult.fail("The stock level changed in the meantime"
                         + (recheck == null ? "." : ": " + recheck) + " Enter the movement again.");
             }
             StockMovement mov = locked.recordMovement(type, quantity, reference, currentUser);
             mov.setEntryDate(date);
-            stockDAO.saveMovement(mov);
-            stockDAO.update(locked);
+            persistence.saveStockMovement(mov);
+            persistence.updateStockItem(locked);
             tx.commit();
         } catch (RuntimeException e) {
             tx.rollback();
@@ -128,7 +126,7 @@ public class InventoryController extends UseCaseController {
             notifier.notifyRole("Admin Manager", "Low stock: " + locked.getItemName() + " has " + locked.getQuantityOnHand()
                     + " " + locked.getUnitOfMeasure() + " left (reorder level " + locked.getReorderLevel() + ").", itemCode);
         }
-        item = stockDAO.findByCodeOrName(itemCode);
+        item = persistence.findStockItem(itemCode);
         Map<String, Object> data = new HashMap<>();
         data.put("newQuantity", locked.getQuantityOnHand());
         data.put("lowStock", low);
